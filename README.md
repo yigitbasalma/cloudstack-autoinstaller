@@ -646,13 +646,13 @@ See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for how to add new tests or ext
 
 ## System Requirements
 
-| | Minimum | Recommended |
-|---|---------|-------------|
-| RAM | 4 GB | 8+ GB |
-| CPU | 2 cores | 4+ cores |
-| Disk | 50 GB | 100+ GB (+ dedicated disks for Ceph OSDs) |
-| NIC | 1 | 2+ (for bonding or separate storage network) |
-| OS | Rocky Linux 9 / RHEL 9 | |
+| | Minimum                | Recommended                                  |
+|---|------------------------|----------------------------------------------|
+| RAM | 16 GB                  | 24+ GB                                       |
+| CPU | 12 cores                | 16+ cores                                    |
+| Disk | 75 GB                  | 100+ GB (+ dedicated disks for Ceph OSDs)    |
+| NIC | 1                      | 2+ (for bonding or separate storage network) |
+| OS | Rocky Linux 9 / RHEL 9 |                                              |
 
 > **Known Limitations:**
 > - IPv6 is not currently supported. All IP configuration must use IPv4.
