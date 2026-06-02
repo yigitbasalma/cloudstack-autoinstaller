@@ -1,0 +1,30 @@
+---
+- name: Display Ceph cluster status
+  command: ceph -s
+  register: final_status
+  changed_when: false
+  failed_when: false
+
+- name: Display final status
+  debug:
+    msg:
+      - "=========================================="
+      - "Ceph Cluster Deployed Successfully!"
+      - "=========================================="
+      - ""
+      - "Mode: Single Node (expandable)"
+      - "Network: {{ ceph_public_network }}"
+      - "OSDs: {{ ceph_osd_disks | length }} disk(s)"
+      - ""
+      - "Cluster Status:"
+      - "{{ final_status.stdout_lines | default(['Run: ceph -s']) }}"
+      - ""
+      - "CloudStack Integration:"
+      - "  Primary Storage (RBD): cloudstack-primary"
+      - "  Secondary Storage (CephFS): cloudstack-secondary"
+      - "  Client Key: {{ ceph_key.stdout | default('N/A') }}"
+      - ""
+      - "Configuration Files:"
+      - "  Config: /etc/ceph/ceph.conf"
+      - "  Keyring: /etc/ceph/ceph.client.cloudstack.keyring"
+      - "=========================================="

@@ -1,0 +1,20 @@
+---
+- name: Create Ceph client keyring for CloudStack
+  command: >
+    ceph auth get-or-create client.cloudstack
+    mon 'allow r'
+    osd 'allow rwx pool=cloudstack-primary, allow rwx pool=cephfs_data'
+    mds 'allow rw'
+    -o /etc/ceph/ceph.client.cloudstack.keyring
+
+- name: Get Ceph client key
+  command: "ceph auth get-key client.cloudstack"
+  register: ceph_key
+  changed_when: false
+
+- name: Set proper permissions on keyring
+  file:
+    path: "/etc/ceph/ceph.client.cloudstack.keyring"
+    mode: '0600'
+    owner: root
+    group: root

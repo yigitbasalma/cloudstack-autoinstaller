@@ -1,0 +1,17 @@
+---
+- name: Create CloudStack database user
+  community.mysql.mysql_user:
+    name: cloud
+    password: "{{ mysql_cloud_password }}"
+    priv: '*.*:ALL'
+    host: '%'
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+
+
+- name: Flush privileges
+  community.mysql.mysql_query:
+    query: FLUSH PRIVILEGES
+    login_user: root
+    login_password: "{{ mysql_root_password }}"

@@ -1,0 +1,29 @@
+# CloudStack Keepalived Configuration
+# Managed by Ansible - Do not edit manually
+
+vrrp_script chk_haproxy {
+    script "/usr/bin/killall -0 haproxy"
+    interval 2
+    weight 2
+}
+
+vrrp_instance VI_CLOUDSTACK {
+    state {{ keepalived_state }}
+    interface {{ keepalived_interface }}
+    virtual_router_id {{ keepalived_virtual_router_id }}
+    priority {{ keepalived_priority }}
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass cloudstack
+    }
+
+    virtual_ipaddress {
+        {{ ha_vip }}
+    }
+
+    track_script {
+        chk_haproxy
+    }
+}

@@ -1,0 +1,47 @@
+---
+# Deploy Ceph NFS gateway (NFS-Ganesha) to export CephFS over NFS.
+#
+# This allows the management VM to mount CephFS as a plain NFS share
+# instead of requiring ceph-common/ceph-fuse packages inside the VM.
+#
+# The NFS gateway runs on the Ceph node itself via cephadm.
+
+- name: Deploy NFS gateway cluster
+  command: >
+    ceph nfs cluster create cloudstack-nfs
+    "1 {{ ansible_hostname }}"
+  register: nfs_cluster_create
+  failed_when: nfs_cluster_create.rc != 0 and 'already exists' not in nfs_cluster_create.stderr
+
+- name: Wait for NFS gateway to be ready
+  command: ceph nfs cluster info cloudstack-nfs
+  register: nfs_cluster_info
+  until: nfs_cluster_info.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  failed_when: false
+
+- name: Export CephFS secondary storage over NFS
+  command: >
+    ceph nfs export create cephfs
+    --cluster-id cloudstack-nfs
+    --pseudo-path /export/secondary
+    --fsname cloudstack-secondary
+    --path /
+  register: nfs_export_secondary
+  failed_when: nfs_export_secondary.rc != 0 and 'already exists' not in nfs_export_secondary.stderr
+
+- name: Verify NFS exports
+  command: ceph nfs export ls cloudstack-nfs
+  register: nfs_exports
+  changed_when: false
+  failed_when: false
+
+- name: Display NFS gateway status
+  debug:
+    msg:
+      - "✓ Ceph NFS gateway deployed"
+      - "  NFS server: {{ ceph_mon_ip }}"
+      - "  Exports: {{ nfs_exports.stdout | default('[]') }}"
+      - "  Mount secondary:  mount -t nfs {{ ceph_mon_ip }}:/export/secondary /mnt/secondary"

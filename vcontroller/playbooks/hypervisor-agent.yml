@@ -1,0 +1,7 @@
+---
+- name: Configure CloudStack Hypervisor Agent
+  hosts: hypervisors
+  become: yes
+
+  roles:
+    - cloudstack-hypervisor-agent

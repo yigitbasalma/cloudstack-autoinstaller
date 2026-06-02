@@ -1,0 +1,16 @@
+---
+- name: Add OSD disks
+  command: "ceph orch daemon add osd {{ ansible_hostname }}:{{ item }}"
+  loop: "{{ ceph_osd_disks }}"
+  register: osd_add
+  failed_when: false
+
+- name: Wait for OSDs to be added
+  pause:
+    seconds: 30
+
+- name: Configure pool size for single node
+  command: "ceph osd pool set {{ item }} size 2 min_size 1"
+  loop:
+    - .mgr
+  failed_when: false

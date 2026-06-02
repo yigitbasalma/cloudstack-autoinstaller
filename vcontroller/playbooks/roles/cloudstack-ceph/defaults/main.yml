@@ -1,0 +1,4 @@
+---
+ceph_public_network: ""
+ceph_osd_disks: []
+ceph_mon_ip: "{{ ansible_default_ipv4.address }}"

@@ -1,0 +1,32 @@
+---
+# Main tasks for CloudStack network configuration
+
+- name: Load CloudStack configuration
+  include_tasks: load-config.yml
+
+- name: Verify configuration
+  include_tasks: verify-config.yml
+
+- name: Configure management network
+  include_tasks: configure-management.yml
+
+- name: Configure storage network
+  include_tasks: configure-storage.yml
+  when: storage_separate | default(false) | bool
+
+- name: Configure public network
+  include_tasks: configure-public.yml
+  when: public_separate | default(false) | bool
+
+- name: Configure guest network
+  include_tasks: configure-guest.yml
+  when: guest_separate | default(false) | bool
+
+- name: Set hostname
+  include_tasks: set-hostname.yml
+
+- name: Verify network configuration
+  include_tasks: verify-network.yml
+
+- name: Mark configuration as complete
+  include_tasks: mark-complete.yml

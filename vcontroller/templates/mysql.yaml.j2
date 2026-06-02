@@ -1,0 +1,79 @@
+#cloud-config
+
+hostname: {{ vm_hostname }}
+fqdn: {{ vm_hostname }}.{{ domain }}
+
+# Set root password
+chpasswd:
+  list: |
+    root:{{ root_password }}
+    cloudstack:{{ user_password }}
+  expire: False
+
+# Users
+users:
+  - name: cloudstack
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: wheel
+    shell: /bin/bash
+    lock_passwd: false
+    ssh_authorized_keys:
+      - {{ ssh_public_key }}
+
+# Disable SSH password authentication — key-based auth only
+ssh_pwauth: false
+
+# Boot commands (run early, before networking/packages)
+bootcmd:
+  - setenforce 0
+  - sed -i 's/^SELINUX=.*/SELINUX=disabled/' /etc/selinux/config
+  - |
+    cat > /etc/NetworkManager/system-connections/eth0.nmconnection << 'EOF'
+    [connection]
+    id=eth0
+    type=ethernet
+    interface-name=eth0
+    autoconnect=true
+    
+    [ipv4]
+    method=manual
+    address1={{ mysql_ip }}/{{ mgmt_prefix }}
+    gateway={{ gateway }}
+    dns={{ dns_servers }}
+    
+    [ipv6]
+    method=disabled
+    EOF
+  - chmod 600 /etc/NetworkManager/system-connections/eth0.nmconnection
+  - nmcli connection load /etc/NetworkManager/system-connections/eth0.nmconnection
+  - nmcli connection delete "System eth0" || true
+  - mkdir -p /mnt/cidata
+  - mount /dev/sr0 /mnt/cidata || true
+
+# Configure local package repository from cloud-init ISO
+yum_repos:
+  local-packages:
+    name: Local Packages Repository
+    baseurl: file:///mnt/cidata/packages
+    enabled: true
+    gpgcheck: false
+    priority: 1
+
+# Package installation
+packages:
+  - python3
+  - python3-pip
+  - wget
+  - curl
+  - vim
+  - net-tools
+  - openssh-server
+
+# Run commands (after packages)
+runcmd:
+  - systemctl enable sshd
+  - systemctl start sshd
+  - echo "MySQL server ready for Ansible configuration" > /var/log/cloud-init-complete.log
+
+# Final message
+final_message: "CloudStack MySQL Database Server cloud-init complete"

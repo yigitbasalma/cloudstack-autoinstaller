@@ -1,0 +1,8 @@
+---
+- name: Configure CloudStack Management Server
+  hosts: management
+  become: yes
+  serial: "{{ '1' if ha_mode | default(false) | bool else omit }}"
+
+  roles:
+    - cloudstack-management

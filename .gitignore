@@ -1,0 +1,95 @@
+# ── Python ──────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+.installed.cfg
+*.so
+
+# ── Virtual Environments ─────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Testing ──────────────────────────────────────────────────────────
+.pytest_cache/
+.hypothesis/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.coveragerc
+nosetests.xml
+test-results/
+
+# ── IDE & Editors ────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ── Kiro internal ────────────────────────────────────────────────────
+.kiro/
+
+# ── ISO build artifacts ──────────────────────────────────────────────
+iso-builder/auto-installer-work/
+iso-builder/*.iso
+iso-builder/*.sha256
+iso-builder/*.md5
+*.iso
+Rocky-*.iso
+Rocky-*.qcow2
+
+# ── Downloaded images & packages ─────────────────────────────────────
+*.qcow2
+vcontroller/var/
+/var/
+
+# ── Credentials & secrets ────────────────────────────────────────────
+# Never commit generated credentials
+credentials/
+passwords.txt
+api-keys.conf
+vcontroller_rsa
+vcontroller_rsa.pub
+known_hosts
+/var/lib/vcontroller/
+
+# ── CloudStack config & state ────────────────────────────────────────
+/etc/cloudstack/
+config.yaml
+state.yaml
+members.json
+vm-placement.json
+*.keyring
+
+# ── Logs ─────────────────────────────────────────────────────────────
+*.log
+*.log.*
+/var/log/
+
+# ── Ansible ──────────────────────────────────────────────────────────
+*.retry
+.ansible/
+ansible.log
+inventory.ini
+local-hypervisor.ini
+
+# ── Terraform / Infra ────────────────────────────────────────────────
+*.tfstate
+*.tfstate.backup
+.terraform/
+
+# ── Misc ─────────────────────────────────────────────────────────────
+MagicMock/
+tmp/
+temp/

@@ -1,0 +1,117 @@
+---
+# Create bridge interface
+# Variables:
+#   bridge_name: Name of bridge (e.g., mgmtbr0, storagebr0)
+#   bridge_interface: Interface or bond to attach (e.g., ens18, bond-mgmt)
+#   bridge_ip: IP address
+#   bridge_prefix: Network prefix
+#   bridge_gateway: Gateway
+#   bridge_dns: DNS servers list
+
+# Step 1: Cleanup existing connections
+- name: "Bring down {{ bridge_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bridge_name }}"
+    state: down
+  failed_when: false
+
+- name: "Delete existing {{ bridge_name }} connection"
+  community.general.nmcli:
+    conn_name: "{{ bridge_name }}"
+    state: absent
+  failed_when: false
+
+- name: "Delete existing bridge-slave-{{ bridge_interface }} connection"
+  community.general.nmcli:
+    conn_name: "bridge-slave-{{ bridge_interface }}"
+    state: absent
+  failed_when: false
+
+- name: "Delete ALL connections on {{ bridge_interface }}"
+  shell: |
+    for conn_uuid in $(nmcli -t -f UUID,DEVICE connection show | grep ":{{ bridge_interface }}$" | cut -d: -f1); do
+      if [[ -n "$conn_uuid" ]]; then
+        nmcli connection delete uuid "$conn_uuid" 2>/dev/null || true
+      fi
+    done
+  failed_when: false
+
+- name: "Wait after cleanup"
+  pause:
+    seconds: 2
+
+# Step 2: Create bridge
+- name: "Create {{ bridge_name }} bridge"
+  community.general.nmcli:
+    type: bridge
+    conn_name: "{{ bridge_name }}"
+    ifname: "{{ bridge_name }}"
+    ip4: "{{ bridge_ip }}/{{ bridge_prefix }}"
+    gw4: "{{ bridge_gateway }}"
+    dns4: "{{ bridge_dns }}"
+    method4: manual
+    method6: ignore
+    stp: no
+    autoconnect: yes
+    state: present
+
+- name: "Wait after bridge creation"
+  pause:
+    seconds: 2
+
+# Step 3: Create a fresh ethernet connection as bridge slave (no IP)
+- name: "Create bridge-slave-{{ bridge_interface }} as {{ bridge_name }} slave"
+  community.general.nmcli:
+    type: ethernet
+    conn_name: "bridge-slave-{{ bridge_interface }}"
+    ifname: "{{ bridge_interface }}"
+    master: "{{ bridge_name }}"
+    slave_type: bridge
+    autoconnect: yes
+    state: present
+
+- name: "Wait after slave creation"
+  pause:
+    seconds: 2
+
+# Step 4: Bring everything up in correct order
+- name: "Bring up bridge-slave-{{ bridge_interface }}"
+  community.general.nmcli:
+    conn_name: "bridge-slave-{{ bridge_interface }}"
+    state: up
+  failed_when: false
+
+- name: "Wait after slave activation"
+  pause:
+    seconds: 2
+
+- name: "Bring up {{ bridge_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bridge_name }}"
+    state: up
+  failed_when: false
+
+- name: "Final stabilization wait"
+  pause:
+    seconds: 3
+
+- name: "Verify {{ bridge_name }} exists"
+  command: ip link show {{ bridge_name }}
+  register: bridge_check
+  changed_when: false
+  failed_when: bridge_check.rc != 0
+
+- name: "Check bridge links"
+  command: bridge link show
+  register: bridge_links
+  changed_when: false
+  failed_when: false
+
+- name: "Display bridge link status"
+  debug:
+    msg: "{{ bridge_links.stdout_lines }}"
+  when: bridge_links.rc == 0
+
+- name: "Display {{ bridge_name }} status"
+  debug:
+    msg: "✓ Bridge {{ bridge_name }} created on {{ bridge_interface }}"

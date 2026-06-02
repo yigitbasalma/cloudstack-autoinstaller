@@ -1,0 +1,43 @@
+---
+# Verify network configuration
+
+- name: Wait for network to stabilize
+  pause:
+    seconds: 5
+
+- name: Verify management bridge has correct IP
+  shell: "ip addr show {{ mgmt_bridge_name }} | grep \"inet {{ host_ip }}/\""
+  register: mgmt_ip_check
+  failed_when: mgmt_ip_check.rc != 0
+  changed_when: false
+
+- name: Test connectivity to gateway
+  command: "ping -c 2 -W 2 {{ host_gw }}"
+  register: ping_result
+  failed_when: false
+  changed_when: false
+
+- name: Display connectivity test result
+  debug:
+    msg: "{{ 'Gateway reachable' if ping_result.rc == 0 else 'WARNING: Cannot reach gateway' }}"
+
+- name: Get network configuration summary
+  shell: |
+    echo "=== Network Configuration Summary ==="
+    echo ""
+    echo "Management Network ({{ mgmt_bridge_name }}):"
+    ip addr show {{ mgmt_bridge_name }} | grep -E "inet |state"
+    echo ""
+    if ip link show {{ storage_bridge_name }} &>/dev/null; then
+      echo "Storage Network ({{ storage_bridge_name }}) - Ceph:"
+      ip addr show {{ storage_bridge_name }} | grep -E "inet |state"
+      echo ""
+    fi
+    echo "Bridge Ports:"
+    bridge link show
+  register: network_summary
+  changed_when: false
+
+- name: Display network summary
+  debug:
+    msg: "{{ network_summary.stdout_lines }}"

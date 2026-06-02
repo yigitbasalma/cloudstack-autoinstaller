@@ -1,0 +1,20 @@
+---
+management_ip: ""
+storage_separate: false
+storage_backend: "ceph"
+ceph_mon_ip: ""
+nfs_server_ip: ""
+mgmt_server_ip: "localhost"
+local_storage_path: "/var/lib/libvirt/images"
+
+# Bridge names
+mgmt_bridge_name: mgmtbr0
+storage_bridge_name: storagebr0
+
+# Host cloudstack user
+cloudstack_host_password: ""
+cloudstack_ssh_public_key: ""
+
+# OVF
+ovftool_install: true
+ovftool_filename: VMware-ovftool.zip

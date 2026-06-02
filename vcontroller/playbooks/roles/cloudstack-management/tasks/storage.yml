@@ -1,0 +1,82 @@
+---
+- name: Configure storage (Ceph RBD primary + NFS-over-CephFS secondary)
+  block:
+    - name: Install NFS client packages
+      dnf:
+        name:
+          - nfs-utils
+        state: present
+
+    - name: Create secondary storage mount point
+      file:
+        path: /mnt/secondary
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+
+    - name: Mount CephFS secondary storage via NFS gateway
+      mount:
+        path: /mnt/secondary
+        src: "{{ ceph_mon_ip }}:/export/secondary"
+        fstype: nfs
+        opts: "rw,hard,intr,_netdev"
+        state: mounted
+
+    - name: Verify NFS mount
+      command: df -h /mnt/secondary
+      register: nfs_mount
+      changed_when: false
+
+    - name: Display mount info
+      debug:
+        var: nfs_mount.stdout_lines
+  when: storage_backend == 'ceph'
+
+- name: Configure secondary storage (Local)
+  block:
+    - name: Create secondary storage directory
+      file:
+        path: /mnt/secondary
+        state: directory
+        mode: '0755'
+        owner: root
+        group: root
+  when: storage_backend == 'local'
+
+- name: Configure secondary storage (NFS)
+  block:
+    - name: Install NFS client packages
+      dnf:
+        name:
+          - nfs-utils
+        state: present
+
+    - name: Create primary storage mount point
+      file:
+        path: /mnt/primary
+        state: directory
+        mode: '0755'
+
+    - name: Create secondary storage mount point
+      file:
+        path: /mnt/secondary
+        state: directory
+        mode: '0755'
+
+    - name: Mount NFS primary storage
+      mount:
+        path: /mnt/primary
+        src: "{{ nfs_server_ip }}:{{ nfs_primary_path }}"
+        fstype: nfs
+        opts: "rw,hard,intr,_netdev"
+        state: mounted
+
+    - name: Mount NFS secondary storage
+      mount:
+        path: /mnt/secondary
+        src: "{{ nfs_server_ip }}:{{ nfs_secondary_path }}"
+        fstype: nfs
+        opts: "rw,hard,intr,_netdev"
+        state: mounted
+  when: storage_backend == 'nfs'

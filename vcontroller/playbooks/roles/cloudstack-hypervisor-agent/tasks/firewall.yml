@@ -1,0 +1,21 @@
+---
+- name: Check if firewalld is running
+  systemd:
+    name: firewalld
+  register: firewalld_status
+  failed_when: false
+
+- name: Configure firewall for CloudStack agent
+  firewalld:
+    port: "{{ item }}"
+    permanent: yes
+    state: enabled
+    immediate: yes
+  loop:
+    - 8250/tcp
+    - 16509/tcp
+    - 5900-6100/tcp
+    - 49152-49216/tcp
+  when:
+    - firewalld_status.status is defined
+    - firewalld_status.status.ActiveState == "active"

@@ -1,0 +1,43 @@
+---
+# Configure public network
+
+- name: Public network configuration
+  debug:
+    msg: "Configuring public network: {{ 'bonded' if public_bond else 'single interface' }}"
+
+- name: Configure bonded public network
+  block:
+    - name: Create public bond with bridge
+      include_tasks: create-bond-with-bridge.yml
+      vars:
+        bond_name: "{{ public_bond_name }}"
+        bond_interfaces: "{{ public_interfaces }}"
+        bridge_name: "{{ public_bridge_name }}"
+        bridge_ip: "{{ public_ip }}"
+        bridge_prefix: "{{ public_prefix }}"
+        bridge_gateway: "{{ public_gw }}"
+        bridge_dns: "{{ dns_list }}"
+  when: public_bond | bool
+
+- name: Configure single interface public network
+  block:
+    - name: Create public bridge on interface
+      include_tasks: create-bridge.yml
+      vars:
+        bridge_name: "{{ public_bridge_name }}"
+        bridge_interface: "{{ public_interfaces[0] }}"
+        bridge_ip: "{{ public_ip }}"
+        bridge_prefix: "{{ public_prefix }}"
+        bridge_gateway: "{{ public_gw }}"
+        bridge_dns: "{{ dns_list }}"
+  when: not (public_bond | bool)
+
+- name: Verify public bridge is up
+  command: "ip link show {{ public_bridge_name }}"
+  register: br_public_check
+  failed_when: br_public_check.rc != 0
+  changed_when: false
+
+- name: Display public bridge status
+  debug:
+    msg: "✓ Bridge {{ public_bridge_name }} is UP"

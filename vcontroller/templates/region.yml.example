@@ -1,0 +1,188 @@
+---
+# CloudStack Region Configuration
+# Copy this file to /opt/customer/region.yml and edit for your environment.
+#
+# Usage:
+#   sudo cloudstack-configure-zone
+#   sudo cloudstack-configure-zone --config /path/to/custom-region.yml
+#   sudo cloudstack-configure-zone --dry-run
+
+# ── CloudStack Management ────────────────────────────────────────────
+# IP address of the CloudStack management server (cloudstack-management-1 VM)
+management_ip: "10.20.55.10"
+
+# CloudStack admin credentials (change after first login)
+cloudstack_admin_user: "admin"
+cloudstack_admin_password: "password"
+
+# ── Zone ─────────────────────────────────────────────────────────────
+zone:
+  name: "Zone1"
+  dns1: "8.8.8.8"
+  dns2: "8.8.4.4"                    # optional
+  internal_dns1: "10.20.55.254"
+  internal_dns2: ""                   # optional
+  network_type: "Advanced"            # Advanced or Basic
+  guest_cidr: "10.1.1.0/24"
+
+# ── Physical Networks ─────────────────────────────────────────────────
+# List of physical networks. Most deployments need one, but you can define
+# multiple (e.g., separate management and public on different NICs/VLANs).
+physical_networks:
+  - name: "PhysicalNetwork1"
+    isolation_methods: "VLAN"
+    vlan_range: "500-600"
+    traffic_types:
+      - type: "Management"
+        kvmnetworklabel: "mgmtbr0"
+      - type: "Public"
+        kvmnetworklabel: "cloudbr0"
+      - type: "Guest"
+        kvmnetworklabel: "cloudbr0"
+      - type: "Storage"
+        kvmnetworklabel: "mgmtbr0"
+    # Service providers to enable on this network.
+    # Defaults (if omitted): VirtualRouter, SecurityGroupProvider,
+    #   VpcVirtualRouter, InternalLbVm
+    # providers:
+    #   - "VirtualRouter"
+    #   - "SecurityGroupProvider"
+
+  # Example: second physical network for dedicated storage traffic
+  # - name: "StorageNetwork"
+  #   isolation_methods: "VLAN"
+  #   vlan_range: ""
+  #   traffic_types:
+  #     - type: "Storage"
+  #       kvmnetworklabel: "storagebr0"
+
+# ── Pod ──────────────────────────────────────────────────────────────
+# Management network IP range for system VMs and internal routing
+pod:
+  name: "Pod1"
+  start_ip: "10.20.55.150"
+  end_ip: "10.20.55.170"
+  netmask: "255.255.255.0"
+  gateway: "10.20.55.254"
+
+# ── Cluster ──────────────────────────────────────────────────────────
+cluster:
+  name: "Cluster1"
+  hypervisor: "KVM"
+
+# ── Hypervisor Hosts ─────────────────────────────────────────────────
+# List of KVM hypervisor hosts to add to the cluster.
+# Each host needs cloudstack-agent installed and the user must have
+# passwordless sudo access.
+#
+# Authentication: password OR key_file (per-host or via host_credentials default)
+#   password  — plaintext password (used by CloudStack addHost API)
+#   key_file  — path to SSH private key; the script reads it and passes
+#               the password-equivalent to CloudStack (CloudStack still
+#               requires a password field, but the key is used for the
+#               initial SSH handshake by the agent installer)
+hosts:
+  - ip: "10.20.55.80"
+    username: "cloudstack"
+    password: "changeme"
+  - ip: "10.20.55.81"
+    username: "cloudstack"
+    key_file: "/var/lib/vcontroller/credentials/vcontroller_rsa"
+  # Add more hosts as needed:
+  # - ip: "10.20.55.82"
+  #   username: "cloudstack"
+  #   password: "changeme"
+
+# Default credentials used when host-level values are not specified.
+# key_file takes precedence over password if both are set.
+host_credentials:
+  username: "cloudstack"
+  password: "changeme"
+  # key_file: "/var/lib/vcontroller/credentials/vcontroller_rsa"
+
+# ── Primary Storage ──────────────────────────────────────────────────
+# Supports NFS and Ceph RBD. You can define multiple pools.
+#
+# protocol: "nfs" or "rbd"
+#
+# NFS requires: server, path
+# RBD requires: rbd_monitor, rbd_pool, rbd_user, rbd_secret
+#   rbd_monitor — comma-separated list of Ceph monitor IPs (with port)
+#   rbd_pool    — Ceph RBD pool name
+#   rbd_user    — Ceph auth user (usually "admin")
+#   rbd_secret  — Ceph secret UUID (from `ceph auth get-key client.admin`)
+primary_storage:
+  # ── NFS example ──
+  - name: "Primary-NFS-1"
+    protocol: "nfs"
+    server: "10.20.55.10"
+    path: "/export/primary"
+    scope: "cluster"                 # cluster or zone
+    # tags: ""                       # optional storage tags
+
+  # ── Ceph RBD example (uncomment to use) ──
+  # - name: "Primary-Ceph-RBD"
+  #   protocol: "rbd"
+  #   rbd_monitor: "10.20.55.80:6789,10.20.55.81:6789,10.20.55.82:6789"
+  #   rbd_pool: "cloudstack"
+  #   rbd_user: "admin"
+  #   rbd_secret: "AQBxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=="
+  #   scope: "zone"
+  #   tags: "ceph"
+
+# ── Secondary Storage ────────────────────────────────────────────────
+# NFS-based secondary storage for templates, ISOs, and snapshots
+secondary_storage:
+  provider: "NFS"
+  server: "10.20.55.10"              # NFS server IP
+  path: "/export/secondary"          # NFS export path
+
+# ── Public IP Range ──────────────────────────────────────────────────
+# IP range allocated to CloudStack for virtual router public interfaces,
+# NAT, load balancers, and VPN endpoints.
+public_ip_range:
+  start_ip: "10.20.150.150"
+  end_ip: "10.20.150.170"
+  gateway: "10.20.150.253"
+  netmask: "255.255.255.0"
+  vlan: "untagged"                   # VLAN ID or "untagged"
+
+# ── Compute Offerings ────────────────────────────────────────────────
+# Set enabled to false to skip. If no custom offerings are defined,
+# default M-series (m5.large through m5.24xlarge) are created.
+compute_offerings:
+  enabled: true
+  # Uncomment to define custom offerings instead of M-series defaults:
+  # offerings:
+  #   - name: "small"
+  #     displaytext: "Small - 1 vCPU, 2 GB RAM"
+  #     cpunumber: 1
+  #     cpuspeed: 2000
+  #     memory: 2048
+  #   - name: "medium"
+  #     displaytext: "Medium - 2 vCPU, 4 GB RAM"
+  #     cpunumber: 2
+  #     cpuspeed: 2000
+  #     memory: 4096
+  #   - name: "large"
+  #     displaytext: "Large - 4 vCPU, 8 GB RAM"
+  #     cpunumber: 4
+  #     cpuspeed: 2500
+  #     memory: 8192
+
+# ── Kubernetes (CKS) ────────────────────────────────────────────────
+# Set enabled to true to enable CloudStack Kubernetes Service and
+# register Kubernetes version ISOs.
+kubernetes:
+  enabled: false
+  # versions:
+  #   - name: "v1.28.2"
+  #     semantic_version: "1.28.2"
+  #     url: "http://download.cloudstack.org/cks/setup-v1.28.2-calico-x86_64.iso"
+  #     min_cpu: 4
+  #     min_memory: 4096
+  #   - name: "v1.29.0"
+  #     semantic_version: "1.29.0"
+  #     url: "http://download.cloudstack.org/cks/setup-v1.29.0-calico-x86_64.iso"
+  #     min_cpu: 4
+  #     min_memory: 4096

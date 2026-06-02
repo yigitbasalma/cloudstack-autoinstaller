@@ -1,0 +1,30 @@
+---
+- name: Install MySQL server
+  dnf:
+    name:
+      - mysql-server
+      - python3-PyMySQL
+    state: present
+
+- name: Open MySQL port in firewall
+  firewalld:
+    port: 3306/tcp
+    permanent: true
+    immediate: true
+    state: enabled
+  ignore_errors: true
+
+- name: Open Group Replication port in firewall
+  firewalld:
+    port: 33061/tcp
+    permanent: true
+    immediate: true
+    state: enabled
+  when: ha_mode | bool
+  ignore_errors: true
+
+- name: Start MySQL service
+  systemd:
+    name: mysqld
+    state: started
+    enabled: yes

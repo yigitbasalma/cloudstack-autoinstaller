@@ -1,0 +1,184 @@
+---
+# Create bond and bridge together (bond is created as bridge slave)
+# Variables:
+#   bond_name: Name of bond (e.g., bond-mgmt, bond-storage)
+#   bond_interfaces: List of interfaces to bond
+#   bond_mode: Bond mode (default: active-backup)
+#   bond_miimon: MII monitoring interval (default: 100)
+#   bridge_name: Name of bridge (e.g., mgmtbr0, storagebr0)
+#   bridge_ip: IP address for bridge
+#   bridge_prefix: Network prefix
+#   bridge_gateway: Gateway
+#   bridge_dns: DNS servers list
+
+# Step 1: Cleanup all existing connections
+- name: "Bring down {{ bridge_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bridge_name }}"
+    state: down
+  failed_when: false
+
+- name: "Bring down {{ bond_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: down
+  failed_when: false
+
+- name: "Bring down {{ bond_name }}-slave-{{ item }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}-slave-{{ item }}"
+    state: down
+  loop: "{{ bond_interfaces }}"
+  failed_when: false
+
+- name: "Delete {{ bridge_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bridge_name }}"
+    state: absent
+  failed_when: false
+
+- name: "Delete {{ bond_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: absent
+  failed_when: false
+
+- name: "Delete {{ bond_name }}-slave-{{ item }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}-slave-{{ item }}"
+    state: absent
+  loop: "{{ bond_interfaces }}"
+  failed_when: false
+
+- name: "Delete ALL connections on {{ item }}"
+  shell: |
+    for conn_uuid in $(nmcli -t -f UUID,DEVICE connection show | grep ":{{ item }}$" | cut -d: -f1); do
+      if [[ -n "$conn_uuid" ]]; then
+        nmcli connection delete uuid "$conn_uuid" 2>/dev/null || true
+      fi
+    done
+  loop: "{{ bond_interfaces }}"
+  failed_when: false
+
+- name: "Wait after cleanup"
+  pause:
+    seconds: 2
+
+# Step 2: Create bridge first
+- name: "Create {{ bridge_name }} bridge"
+  community.general.nmcli:
+    type: bridge
+    conn_name: "{{ bridge_name }}"
+    ifname: "{{ bridge_name }}"
+    ip4: "{{ bridge_ip }}/{{ bridge_prefix }}"
+    gw4: "{{ bridge_gateway }}"
+    dns4: "{{ bridge_dns }}"
+    method4: manual
+    method6: ignore
+    stp: no
+    autoconnect: yes
+    state: present
+
+- name: "Wait after bridge creation"
+  pause:
+    seconds: 2
+
+# Step 3: Create bond as bridge slave (this is the key!)
+- name: "Create {{ bond_name }} as {{ bridge_name }} slave"
+  community.general.nmcli:
+    type: bond
+    conn_name: "{{ bond_name }}"
+    ifname: "{{ bond_name }}"
+    master: "{{ bridge_name }}"
+    slave_type: bridge
+    mode: "{{ bond_mode | default('active-backup') }}"
+    miimon: "{{ bond_miimon | default(100) }}"
+    method4: disabled
+    method6: ignore
+    autoconnect: yes
+    state: present
+
+- name: "Wait after bond creation"
+  pause:
+    seconds: 2
+
+# Step 4: Add slave interfaces to bond
+- name: "Create {{ bond_name }}-slave-{{ item }} for {{ item }}"
+  community.general.nmcli:
+    type: ethernet
+    conn_name: "{{ bond_name }}-slave-{{ item }}"
+    ifname: "{{ item }}"
+    master: "{{ bond_name }}"
+    slave_type: bond
+    autoconnect: yes
+    state: present
+  loop: "{{ bond_interfaces }}"
+
+- name: "Wait after slave creation"
+  pause:
+    seconds: 2
+
+# Step 5: Bring everything up in correct order
+- name: "Bring up {{ bond_name }}-slave-{{ item }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}-slave-{{ item }}"
+    state: up
+  loop: "{{ bond_interfaces }}"
+  failed_when: false
+
+- name: "Wait after slave activation"
+  pause:
+    seconds: 2
+
+- name: "Bring up {{ bond_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: up
+  failed_when: false
+
+- name: "Wait after bond activation"
+  pause:
+    seconds: 2
+
+- name: "Bring up {{ bridge_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bridge_name }}"
+    state: up
+  failed_when: false
+
+- name: "Final stabilization wait"
+  pause:
+    seconds: 3
+
+# Step 6: Verify
+- name: "Verify {{ bridge_name }} exists"
+  command: ip addr show {{ bridge_name }}
+  register: bridge_check
+  changed_when: false
+  failed_when: bridge_check.rc != 0
+
+- name: "Check bridge interfaces"
+  shell: ls -la /sys/class/net/{{ bridge_name }}/brif/
+  register: bridge_interfaces
+  changed_when: false
+  failed_when: false
+
+- name: "Check bond status"
+  command: cat /proc/net/bonding/{{ bond_name }}
+  register: bond_status
+  changed_when: false
+  failed_when: false
+
+- name: "Display bridge interfaces"
+  debug:
+    msg: "{{ bridge_interfaces.stdout_lines }}"
+  when: bridge_interfaces.rc == 0
+
+- name: "Display bond status"
+  debug:
+    msg: "{{ bond_status.stdout_lines }}"
+  when: bond_status.rc == 0
+
+- name: "Display success message"
+  debug:
+    msg: "✓ Bridge {{ bridge_name }} with bond {{ bond_name }} created successfully"

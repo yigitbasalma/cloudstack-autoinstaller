@@ -1,0 +1,10 @@
+---
+- name: Install cephadm and dependencies
+  dnf:
+    name:
+      - cephadm
+      - podman
+      - lvm2
+      - gdisk
+      - parted
+    state: present

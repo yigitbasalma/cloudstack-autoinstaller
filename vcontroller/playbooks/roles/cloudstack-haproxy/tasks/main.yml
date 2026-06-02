@@ -1,0 +1,12 @@
+---
+- name: Populate /etc/hosts with cluster entries
+  include_tasks: hosts.yml
+
+- name: Include package installation
+  include_tasks: packages.yml
+
+- name: Include HAProxy configuration
+  include_tasks: configure-haproxy.yml
+
+- name: Include keepalived configuration
+  include_tasks: configure-keepalived.yml

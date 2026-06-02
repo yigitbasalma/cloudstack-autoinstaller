@@ -1,0 +1,25 @@
+---
+# Mark network configuration as complete
+
+- name: Ensure state directory exists
+  file:
+    path: /var/lib/cloudstack
+    state: directory
+    mode: '0755'
+
+- name: Mark network configuration as complete
+  copy:
+    content: |
+      Configured at: {{ ansible_date_time.iso8601 }}
+      Hostname: {{ new_hostname | default('not set') }}
+      Management IP: {{ host_ip }}/{{ host_prefix }}
+      Gateway: {{ host_gw }}
+      DNS: {{ dns_list | join(', ') }}
+      Storage separate: {{ storage_separate }}
+      Storage backend: Ceph
+    dest: /var/lib/cloudstack/network-configured
+    mode: '0644'
+
+- name: Display completion message
+  debug:
+    msg: "✓ Network configuration completed successfully"

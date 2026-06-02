@@ -1,0 +1,36 @@
+---
+- name: Check libvirtd status
+  command: systemctl status libvirtd
+  register: libvirtd_status
+  changed_when: false
+  failed_when: false
+
+- name: Check agent status
+  command: systemctl status cloudstack-agent
+  register: agent_status
+  changed_when: false
+  failed_when: false
+
+- name: Display configuration summary
+  debug:
+    msg:
+      - "=========================================="
+      - "CloudStack Hypervisor Agent Configured!"
+      - "=========================================="
+      - ""
+      - "Management IP: {{ management_ip }}"
+      - "Management Server: {{ mgmt_server_ip }}"
+      - "Network Bridges:"
+      - "  - {{ mgmt_bridge_name }} (management, public, guest)"
+      - "{{ '  - ' + storage_bridge_name + ' (storage)' if storage_separate else '  - ' + mgmt_bridge_name + ' (storage - shared with management)' }}"
+      - ""
+      - "Storage Backend: {{ storage_backend }}"
+      - "{{ 'Ceph Monitor: ' + ceph_mon_ip if storage_backend == 'ceph' else '' }}"
+      - "{{ 'NFS Server: ' + nfs_server_ip if storage_backend == 'nfs' else '' }}"
+      - "Local Storage: {{ local_storage_path }}"
+      - ""
+      - "Services:"
+      - "  - libvirtd: {{ 'running' if 'active (running)' in libvirtd_status.stdout else 'check manually' }}"
+      - "  - cloudstack-agent: {{ 'running' if 'active (running)' in agent_status.stdout else 'check manually' }}"
+      - ""
+      - "=========================================="

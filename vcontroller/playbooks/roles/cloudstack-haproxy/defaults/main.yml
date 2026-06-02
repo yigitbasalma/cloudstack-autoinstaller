@@ -1,0 +1,12 @@
+---
+ha_mgmt_ips: []
+ha_mysql_ips: []
+ha_vip: ""
+keepalived_priority: 100
+keepalived_state: "BACKUP"
+keepalived_interface: "eth0"
+keepalived_virtual_router_id: 51
+haproxy_mgmt_port: 8080
+haproxy_agent_port: 8250
+haproxy_mysql_port: 3306
+haproxy_stats_port: 8404

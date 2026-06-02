@@ -1,0 +1,45 @@
+---
+# Set hostname based on custom hostname/domain or generated defaults
+
+- name: Generate node UUID
+  command: uuidgen
+  register: node_uuid_output
+  changed_when: false
+
+- name: Extract short UUID
+  set_fact:
+    node_uuid: "{{ node_uuid_output.stdout[:8] }}"
+
+- name: Generate default hostname
+  set_fact:
+    new_hostname: "{{ cluster_name }}-{{ role }}-{{ node_uuid }}"
+
+- name: Resolve effective hostname
+  set_fact:
+    short_hostname: "{{ custom_hostname | default(new_hostname) }}"
+
+- name: Resolve FQDN
+  set_fact:
+    fqdn: "{{ short_hostname }}.{{ domain | default('cloud.local') }}"
+
+- name: Set hostname
+  hostname:
+    name: "{{ fqdn }}"
+
+- name: Add hostname to /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ host_ip }}\t{{ fqdn }}\t{{ short_hostname }}"
+    state: present
+
+- name: Add VM hosts entries to /etc/hosts
+  lineinfile:
+    path: /etc/hosts
+    line: "{{ item }}"
+    state: present
+  loop: "{{ vm_hosts_entries | default([]) }}"
+  when: vm_hosts_entries is defined and vm_hosts_entries | length > 0
+
+- name: Display hostname
+  debug:
+    msg: "✓ Hostname set to: {{ fqdn }}"

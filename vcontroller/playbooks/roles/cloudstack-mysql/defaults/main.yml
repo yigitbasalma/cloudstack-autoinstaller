@@ -1,0 +1,11 @@
+---
+mysql_root_password: ""
+mysql_cloud_password: ""
+
+# HA / Group Replication defaults
+ha_mode: false
+ha_mysql_ips: []
+mysql_server_id: 1
+mysql_gr_group_name: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+mysql_gr_local_address: "{{ ansible_host }}:33061"
+mysql_gr_bootstrap: false

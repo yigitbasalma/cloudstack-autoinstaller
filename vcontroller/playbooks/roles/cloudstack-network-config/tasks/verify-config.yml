@@ -1,0 +1,83 @@
+---
+# Verify configuration is valid
+
+- name: Verify management network configuration
+  assert:
+    that:
+      - host_ip is defined and host_ip != ''
+      - host_prefix is defined
+      - host_gw is defined and host_gw != ''
+      - mgmt_interfaces is defined and mgmt_interfaces | length > 0
+    fail_msg: "Missing required management network configuration"
+    success_msg: "Management network configuration is valid"
+
+- name: Verify bonding configuration
+  assert:
+    that:
+      - mgmt_interfaces | length >= 2
+    fail_msg: "Need at least 2 interfaces for bonding. Found: {{ mgmt_interfaces | length }}"
+    success_msg: "Found {{ mgmt_interfaces | length }} interfaces for bonding"
+  when: mgmt_bond | bool
+
+- name: Verify storage network configuration
+  assert:
+    that:
+      - storage_ip is defined and storage_ip != ''
+      - storage_prefix is defined
+      - storage_gw is defined and storage_gw != ''
+      - storage_interfaces is defined and storage_interfaces | length > 0
+    fail_msg: "Missing required storage network configuration"
+    success_msg: "Storage network configuration is valid (Ceph)"
+  when: storage_separate | bool
+
+- name: Verify storage bonding configuration
+  assert:
+    that:
+      - storage_interfaces | length >= 2
+    fail_msg: "Need at least 2 interfaces for storage bonding. Found: {{ storage_interfaces | length }}"
+    success_msg: "Found {{ storage_interfaces | length }} interfaces for storage bonding"
+  when: 
+    - storage_separate | bool
+    - storage_bond | bool
+
+- name: Verify public network configuration
+  assert:
+    that:
+      - public_ip is defined and public_ip != ''
+      - public_prefix is defined
+      - public_gw is defined and public_gw != ''
+      - public_interfaces is defined and public_interfaces | length > 0
+    fail_msg: "Missing required public network configuration"
+    success_msg: "Public network configuration is valid"
+  when: public_separate | bool
+
+- name: Verify public bonding configuration
+  assert:
+    that:
+      - public_interfaces | length >= 2
+    fail_msg: "Need at least 2 interfaces for public bonding. Found: {{ public_interfaces | length }}"
+    success_msg: "Found {{ public_interfaces | length }} interfaces for public bonding"
+  when: 
+    - public_separate | bool
+    - public_bond | bool
+
+- name: Verify guest network configuration
+  assert:
+    that:
+      - guest_ip is defined and guest_ip != ''
+      - guest_prefix is defined
+      - guest_gw is defined and guest_gw != ''
+      - guest_interfaces is defined and guest_interfaces | length > 0
+    fail_msg: "Missing required guest network configuration"
+    success_msg: "Guest network configuration is valid"
+  when: guest_separate | bool
+
+- name: Verify guest bonding configuration
+  assert:
+    that:
+      - guest_interfaces | length >= 2
+    fail_msg: "Need at least 2 interfaces for guest bonding. Found: {{ guest_interfaces | length }}"
+    success_msg: "Found {{ guest_interfaces | length }} interfaces for guest bonding"
+  when: 
+    - guest_separate | bool
+    - guest_bond | bool

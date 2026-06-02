@@ -1,0 +1,73 @@
+---
+- name: Backup existing libvirtd.conf
+  copy:
+    src: /etc/libvirt/libvirtd.conf
+    dest: /etc/libvirt/libvirtd.conf.backup
+    remote_src: yes
+    force: no
+
+- name: Configure libvirt
+  template:
+    src: libvirtd.conf.j2
+    dest: /etc/libvirt/libvirtd.conf
+    backup: yes
+    mode: '0644'
+  notify: restart libvirtd
+
+- name: Disable libvirt sockets (use traditional service)
+  systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+    masked: yes
+  loop:
+    - libvirtd.socket
+    - libvirtd-ro.socket
+    - libvirtd-admin.socket
+    - libvirtd-tcp.socket
+    - libvirtd-tls.socket
+  failed_when: false
+
+- name: Configure libvirt remote mode
+  lineinfile:
+    path: /etc/libvirt/libvirt.conf
+    line: 'remote_mode="legacy"'
+    create: yes
+  notify: restart libvirtd
+
+- name: Backup existing qemu.conf
+  copy:
+    src: /etc/libvirt/qemu.conf
+    dest: /etc/libvirt/qemu.conf.backup
+    remote_src: yes
+    force: no
+
+- name: Configure QEMU
+  template:
+    src: qemu.conf.j2
+    dest: /etc/libvirt/qemu.conf
+    backup: yes
+    mode: '0644'
+  notify: restart libvirtd
+
+- name: Create libvirtd systemd override directory
+  file:
+    path: /etc/systemd/system/libvirtd.service.d
+    state: directory
+    mode: '0755'
+
+- name: Ensure libvirtd waits for NFS shared storage before starting VMs
+  copy:
+    dest: /etc/systemd/system/libvirtd.service.d/wait-for-nfs.conf
+    content: |
+      [Unit]
+      RequiresMountsFor=/mnt/system_reserved
+    mode: '0644'
+  notify: restart libvirtd
+
+- name: Start and enable libvirtd
+  systemd:
+    name: libvirtd
+    state: started
+    enabled: yes
+    daemon_reload: yes

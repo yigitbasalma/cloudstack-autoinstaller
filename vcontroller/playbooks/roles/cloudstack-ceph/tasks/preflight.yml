@@ -1,0 +1,5 @@
+---
+- name: Check if Ceph is already bootstrapped
+  stat:
+    path: /etc/ceph/ceph.conf
+  register: ceph_conf

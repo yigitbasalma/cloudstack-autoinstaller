@@ -1,0 +1,91 @@
+---
+- name: Create agent configuration directory
+  file:
+    path: /etc/cloudstack/agent
+    state: directory
+    mode: '0755'
+
+- name: Check if agent keystore already exists
+  stat:
+    path: /etc/cloudstack/agent/agent.keystore
+  register: agent_keystore
+
+- name: Generate agent SSL certificates
+  block:
+    - name: Create certificate directory
+      file:
+        path: /etc/cloudstack/agent/certs
+        state: directory
+        mode: '0750'
+
+    - name: Generate agent keystore
+      command: >
+        keytool -genkeypair
+        -alias agent
+        -keyalg RSA
+        -keysize 2048
+        -validity 3650
+        -keystore /etc/cloudstack/agent/agent.keystore
+        -storepass cloudstack
+        -keypass cloudstack
+        -dname "CN={{ ansible_hostname }}, OU=CloudStack, O=CloudStack, L=Default, ST=Default, C=US"
+      args:
+        creates: /etc/cloudstack/agent/agent.keystore
+
+    - name: Export agent certificate
+      command: >
+        keytool -exportcert
+        -alias agent
+        -keystore /etc/cloudstack/agent/agent.keystore
+        -storepass cloudstack
+        -file /etc/cloudstack/agent/certs/agent.crt
+      args:
+        creates: /etc/cloudstack/agent/certs/agent.crt
+
+    - name: Create agent truststore with self-signed cert
+      command: >
+        keytool -importcert
+        -alias agent
+        -keystore /etc/cloudstack/agent/agent.truststore
+        -storepass cloudstack
+        -file /etc/cloudstack/agent/certs/agent.crt
+        -noprompt
+      args:
+        creates: /etc/cloudstack/agent/agent.truststore
+
+    - name: Set keystore permissions
+      file:
+        path: "{{ item }}"
+        mode: '0640'
+      loop:
+        - /etc/cloudstack/agent/agent.keystore
+        - /etc/cloudstack/agent/agent.truststore
+  when: not agent_keystore.stat.exists
+
+- name: Configure CloudStack agent
+  template:
+    src: agent.properties.j2
+    dest: /etc/cloudstack/agent/agent.properties
+    mode: '0644'
+  notify: restart cloudstack-agent
+
+- name: Configure UEFI properties
+  template:
+    src: uefi.properties.j2
+    dest: /etc/cloudstack/agent/uefi.properties
+    mode: '0644'
+  notify: restart cloudstack-agent
+
+- name: Create local storage directory
+  file:
+    path: "{{ local_storage_path }}"
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Start and enable CloudStack agent
+  systemd:
+    name: cloudstack-agent
+    state: started
+    enabled: yes

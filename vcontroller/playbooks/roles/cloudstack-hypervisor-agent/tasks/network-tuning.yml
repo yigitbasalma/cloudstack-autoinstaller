@@ -1,0 +1,26 @@
+---
+- name: Load br_netfilter module
+  modprobe:
+    name: br_netfilter
+    state: present
+
+- name: Ensure br_netfilter module loads on boot
+  lineinfile:
+    path: /etc/modules-load.d/br_netfilter.conf
+    line: br_netfilter
+    create: yes
+
+- name: Configure sysctl for hypervisor networking
+  sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    state: present
+    sysctl_file: /etc/sysctl.d/99-cloudstack-hypervisor.conf
+    reload: yes
+  loop:
+    - { name: 'net.ipv4.conf.all.rp_filter', value: '0' }
+    - { name: 'net.ipv4.conf.default.rp_filter', value: '0' }
+    - { name: 'net.ipv4.conf.{{ mgmt_bridge_name }}.rp_filter', value: '0' }
+    - { name: 'net.bridge.bridge-nf-call-iptables', value: '0' }
+    - { name: 'net.bridge.bridge-nf-call-arptables', value: '0' }
+    - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '0' }

@@ -1,0 +1,26 @@
+---
+# Default variables for CloudStack network configuration
+
+# Bridge names
+mgmt_bridge_name: mgmtbr0
+storage_bridge_name: storagebr0
+public_bridge_name: publicbr0
+guest_bridge_name: guestbr0
+
+# Bond names
+mgmt_bond_name: bond-mgmt
+storage_bond_name: bond-storage
+public_bond_name: bond-public
+guest_bond_name: bond-guest
+
+# Bond mode (active-backup for maximum compatibility)
+bond_mode: active-backup
+bond_miimon: 100
+
+# DNS servers (will be overridden by config.yaml)
+dns_servers:
+  - 8.8.8.8
+  - 8.8.4.4
+
+# Network configuration will be loaded from /etc/cloudstack/config.yaml
+config_file: /etc/cloudstack/config.yaml

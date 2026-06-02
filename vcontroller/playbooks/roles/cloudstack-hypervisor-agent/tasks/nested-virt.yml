@@ -1,0 +1,33 @@
+---
+- name: Check CPU vendor
+  command: grep -m1 'vendor_id' /proc/cpuinfo
+  register: cpu_vendor
+  changed_when: false
+
+- name: Enable nested virtualization (Intel)
+  lineinfile:
+    path: /etc/modprobe.d/kvm.conf
+    line: "options kvm_intel nested=1"
+    create: yes
+  when: "'Intel' in cpu_vendor.stdout"
+
+- name: Enable nested virtualization (AMD)
+  lineinfile:
+    path: /etc/modprobe.d/kvm.conf
+    line: "options kvm_amd nested=1"
+    create: yes
+  when: "'AMD' in cpu_vendor.stdout"
+
+- name: Reload KVM module (Intel)
+  shell: |
+    modprobe -r kvm_intel 2>/dev/null || true
+    modprobe kvm_intel nested=1
+  when: "'Intel' in cpu_vendor.stdout"
+  failed_when: false
+
+- name: Reload KVM module (AMD)
+  shell: |
+    modprobe -r kvm_amd 2>/dev/null || true
+    modprobe kvm_amd nested=1
+  when: "'AMD' in cpu_vendor.stdout"
+  failed_when: false

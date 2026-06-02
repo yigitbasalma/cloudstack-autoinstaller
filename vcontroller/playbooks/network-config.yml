@@ -1,0 +1,44 @@
+---
+- name: Configure CloudStack Network
+  hosts: localhost
+  connection: local
+  become: yes
+  gather_facts: yes
+
+  pre_tasks:
+    - name: Check if already configured
+      stat:
+        path: /var/lib/cloudstack/network-configured
+      register: network_configured
+
+    - name: Display configuration status
+      debug:
+        msg: "{{ 'Network already configured. Remove /var/lib/cloudstack/network-configured to reconfigure.' if network_configured.stat.exists else 'Starting network configuration...' }}"
+
+    - name: Skip if already configured
+      meta: end_play
+      when: network_configured.stat.exists
+
+  roles:
+    - cloudstack-network-config
+
+  post_tasks:
+    - name: Reload NetworkManager
+      systemd:
+        name: NetworkManager
+        state: reloaded
+
+    - name: Display success message
+      debug:
+        msg:
+          - "=========================================="
+          - "Network Configuration Complete!"
+          - "=========================================="
+          - ""
+          - "Management bridge: {{ mgmt_bridge_name | default('mgmtbr0') }}"
+          - "Storage bridge: {{ (storage_bridge_name | default('storagebr0')) + ' (Ceph)' if storage_separate | default(false) else 'N/A' }}"
+          - "Public bridge: {{ (public_bridge_name | default('publicbr0')) if public_separate | default(false) else 'N/A (using management)' }}"
+          - "Guest bridge: {{ (guest_bridge_name | default('guestbr0')) if guest_separate | default(false) else 'N/A (using ' + ('public' if guest_uses_public | default(false) else 'management') + ')' }}"
+          - ""
+          - "To reconfigure, remove: /var/lib/cloudstack/network-configured"
+          - "=========================================="

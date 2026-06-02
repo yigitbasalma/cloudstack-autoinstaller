@@ -1,0 +1,87 @@
+---
+# Generate API key and Secret key for the admin user after CloudStack is ready.
+# Uses CloudMonkey (cmk) CLI on the physical host which handles authentication properly.
+# Keys are stored in /var/lib/vcontroller/credentials/
+
+- name: Check if API keys already generated
+  stat:
+    path: /var/lib/vcontroller/credentials/api-keys.conf
+  delegate_to: localhost
+  become: no
+  register: api_keys_file
+
+- name: Generate admin API keys via CloudMonkey
+  block:
+    - name: Configure cmk server profile
+      shell: |
+        /usr/local/bin/cmk set url http://{{ ansible_host }}:8080/client/api
+        /usr/local/bin/cmk set username admin
+        /usr/local/bin/cmk set password password
+        /usr/local/bin/cmk set display json
+      delegate_to: localhost
+      become: no
+
+    - name: Register API keys for admin user
+      shell: /usr/local/bin/cmk register userkeys id=2
+      delegate_to: localhost
+      become: no
+      register: register_keys_result
+      retries: 5
+      delay: 10
+      until: register_keys_result.rc == 0
+
+    - name: Parse API keys from cmk output
+      set_fact:
+        cs_api_key: "{{ (register_keys_result.stdout | from_json).userkeys.apikey }}"
+        cs_secret_key: "{{ (register_keys_result.stdout | from_json).userkeys.secretkey }}"
+
+    - name: Ensure credentials directory exists
+      file:
+        path: /var/lib/vcontroller/credentials
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: no
+
+    - name: Save API keys to credentials file
+      copy:
+        dest: /var/lib/vcontroller/credentials/api-keys.conf
+        mode: '0600'
+        content: |
+          # CloudStack Admin API Keys
+          # Generated automatically - DO NOT EDIT MANUALLY
+          [cloudstack-admin]
+          api_key={{ cs_api_key }}
+          secret_key={{ cs_secret_key }}
+      delegate_to: localhost
+      become: no
+
+    - name: Append API keys to passwords.txt
+      blockinfile:
+        path: /var/lib/vcontroller/credentials/passwords.txt
+        create: yes
+        mode: '0600'
+        marker: "# {mark} CLOUDSTACK ADMIN API KEYS"
+        block: |
+          [cloudstack-admin]
+          api_key={{ cs_api_key }}
+          secret_key={{ cs_secret_key }}
+      delegate_to: localhost
+      become: no
+
+    - name: Configure cmk with generated API keys
+      shell: |
+        /usr/local/bin/cmk set apikey {{ cs_api_key }}
+        /usr/local/bin/cmk set secretkey {{ cs_secret_key }}
+        /usr/local/bin/cmk set username ""
+        /usr/local/bin/cmk set password ""
+      delegate_to: localhost
+      become: no
+
+    - name: Display API keys generated
+      debug:
+        msg:
+          - "✓ CloudStack admin API keys generated via cmk"
+          - "  API Key: {{ cs_api_key[:16] }}..."
+          - "  Stored in: /var/lib/vcontroller/credentials/api-keys.conf"
+  when: not api_keys_file.stat.exists

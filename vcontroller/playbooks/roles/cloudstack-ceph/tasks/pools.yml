@@ -1,0 +1,17 @@
+---
+- name: Create RBD pool for CloudStack primary storage
+  command: "ceph osd pool create cloudstack-primary 128"
+  register: pool_create
+  failed_when: pool_create.rc != 0 and 'already exists' not in pool_create.stderr
+
+- name: Configure primary pool size
+  command: "ceph osd pool set cloudstack-primary size 2 min_size 1"
+  failed_when: false
+
+- name: Enable RBD on pool
+  command: "ceph osd pool application enable cloudstack-primary rbd"
+  failed_when: false
+
+- name: Initialize RBD pool
+  command: "rbd pool init cloudstack-primary"
+  failed_when: false

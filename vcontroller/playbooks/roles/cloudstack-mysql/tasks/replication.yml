@@ -1,0 +1,238 @@
+---
+# Group Replication bootstrap and join tasks.
+# Runs only when ha_mode is true.
+#
+# The playbook runs with serial=1, so node 1 (bootstrap) completes
+# all tasks before node 2 starts.  Secondary nodes may already be in
+# super_read_only mode if GR started on boot, so we must disable it
+# before any writes.
+
+# --- Ensure MySQL has the HA config loaded ---
+
+- name: Check if GTID mode is ON
+  community.mysql.mysql_query:
+    query: "SELECT @@gtid_mode AS gtid_mode"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  register: gtid_check
+
+- name: Restart MySQL to apply HA config if GTID is not ON
+  systemd:
+    name: mysqld
+    state: restarted
+  when: gtid_check.query_result[0][0].gtid_mode != 'ON'
+
+- name: Wait for MySQL to be ready after GTID restart
+  community.mysql.mysql_query:
+    query: "SELECT 1"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  retries: 10
+  delay: 3
+  register: mysql_ready
+  until: mysql_ready is not failed
+  when: gtid_check.query_result[0][0].gtid_mode != 'ON'
+
+- name: Verify GR plugin config is loaded
+  community.mysql.mysql_query:
+    query: "SELECT @@group_replication_group_name AS grname"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  register: gr_config_check
+  ignore_errors: true
+
+- name: Restart MySQL if GR config is not loaded
+  systemd:
+    name: mysqld
+    state: restarted
+  when: gr_config_check is failed or (gr_config_check.query_result[0][0].grname | default('') | length == 0)
+
+- name: Wait for MySQL to be ready after GR config restart
+  community.mysql.mysql_query:
+    query: "SELECT 1"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  retries: 10
+  delay: 3
+  until: mysql_ready_gr is not failed
+  register: mysql_ready_gr
+  when: gr_config_check is failed or (gr_config_check.query_result[0][0].grname | default('') | length == 0)
+
+# --- Secondary nodes: ensure read-only is off before setup ---
+
+- name: Disable super_read_only on secondary nodes
+  community.mysql.mysql_query:
+    query: "SET GLOBAL super_read_only=OFF"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: not mysql_gr_bootstrap | bool
+  ignore_errors: true
+
+# --- Verify GR plugin ---
+
+- name: Verify GR plugin is loaded
+  community.mysql.mysql_query:
+    query: "SELECT PLUGIN_STATUS FROM information_schema.plugins WHERE PLUGIN_NAME='group_replication'"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  register: gr_plugin
+
+- name: Install GR plugin if not loaded
+  community.mysql.mysql_query:
+    query: "INSTALL PLUGIN group_replication SONAME 'group_replication.so'"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: gr_plugin.query_result[0] | length == 0
+  ignore_errors: true
+
+- name: Check if Group Replication is already running
+  community.mysql.mysql_query:
+    query: "SELECT COUNT(*) AS cnt FROM performance_schema.replication_group_members WHERE member_state='ONLINE'"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  register: gr_status
+
+# =====================================================================
+# BOOTSTRAP (first node only)
+# =====================================================================
+
+- name: Create replication user (bootstrap node)
+  community.mysql.mysql_user:
+    name: repl_user
+    password: "{{ mysql_root_password }}"
+    priv: '*.*:REPLICATION SLAVE,REPLICATION CLIENT,BACKUP_ADMIN,GROUP_REPLICATION_STREAM'
+    host: '%'
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mysql_gr_bootstrap | bool
+
+- name: Set replication channel credentials (bootstrap node)
+  community.mysql.mysql_query:
+    query: >
+      CHANGE REPLICATION SOURCE TO
+        SOURCE_USER='repl_user',
+        SOURCE_PASSWORD='{{ mysql_root_password }}'
+        FOR CHANNEL 'group_replication_recovery'
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mysql_gr_bootstrap | bool
+
+- name: Enable bootstrap mode on first node
+  community.mysql.mysql_query:
+    query: "SET GLOBAL group_replication_bootstrap_group=ON"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mysql_gr_bootstrap | bool and (gr_status.query_result[0][0].cnt | int) == 0
+
+- name: Start Group Replication on first node
+  community.mysql.mysql_query:
+    query: "START GROUP_REPLICATION"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mysql_gr_bootstrap | bool and (gr_status.query_result[0][0].cnt | int) == 0
+
+- name: Disable bootstrap mode on first node
+  community.mysql.mysql_query:
+    query: "SET GLOBAL group_replication_bootstrap_group=OFF"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: mysql_gr_bootstrap | bool and (gr_status.query_result[0][0].cnt | int) == 0
+
+- name: Verify bootstrap node is ONLINE before proceeding
+  community.mysql.mysql_query:
+    query: >
+      SELECT member_state FROM performance_schema.replication_group_members
+      WHERE member_host='{{ ansible_host }}' OR member_port=@@port
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  register: gr_verify
+  retries: 10
+  delay: 3
+  until: gr_verify.query_result | length > 0 and gr_verify.query_result[0][0].member_state == 'ONLINE'
+  when: mysql_gr_bootstrap | bool
+
+- name: Wait for GR communication port to be listening
+  wait_for:
+    port: 33061
+    host: "{{ ansible_host }}"
+    timeout: 30
+  when: mysql_gr_bootstrap | bool
+
+# =====================================================================
+# SECONDARY NODES — join the group
+# =====================================================================
+# Key insight: ANY write (CREATE USER, CHANGE REPLICATION SOURCE)
+# generates a GTID with the local server UUID.  The group does not
+# have those GTIDs, so GR rejects the secondary with:
+#   "This member has more executed transactions than those present
+#    in the group."
+#
+# Solution: disable sql_log_bin for the session so local setup writes
+# do NOT produce GTIDs.  Then RESET MASTER right before START GR to
+# guarantee a completely clean GTID state.
+
+- name: Create replication user (secondary)
+  community.mysql.mysql_user:
+    name: repl_user
+    password: "{{ mysql_root_password }}"
+    priv: '*.*:REPLICATION SLAVE,REPLICATION CLIENT,BACKUP_ADMIN,GROUP_REPLICATION_STREAM'
+    host: '%'
+    state: present
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when:
+    - not mysql_gr_bootstrap | bool
+    - (gr_status.query_result[0][0].cnt | int) == 0
+
+- name: Set replication channel credentials (secondary)
+  community.mysql.mysql_query:
+    query: >
+      CHANGE REPLICATION SOURCE TO
+        SOURCE_USER='repl_user',
+        SOURCE_PASSWORD='{{ mysql_root_password }}'
+        FOR CHANNEL 'group_replication_recovery'
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when:
+    - not mysql_gr_bootstrap | bool
+    - (gr_status.query_result[0][0].cnt | int) == 0
+
+# Final RESET MASTER: wipe ALL local GTIDs (from configure.yml user
+# setup, password changes, etc.) right before joining.  The secondary
+# gets all data from the primary via distributed recovery.
+- name: Reset all binary logs and GTIDs before joining group
+  community.mysql.mysql_query:
+    query: "RESET MASTER"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when:
+    - not mysql_gr_bootstrap | bool
+    - (gr_status.query_result[0][0].cnt | int) == 0
+
+- name: Join Group Replication on secondary nodes
+  community.mysql.mysql_query:
+    query: "START GROUP_REPLICATION"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+  when: not mysql_gr_bootstrap | bool and (gr_status.query_result[0][0].cnt | int) == 0
+  retries: 5
+  delay: 10
+  register: gr_join
+  until: gr_join is not failed
+
+# =====================================================================
+# Enable start_on_boot (all nodes)
+# =====================================================================
+
+- name: Enable group_replication_start_on_boot at runtime
+  community.mysql.mysql_query:
+    query: "SET GLOBAL group_replication_start_on_boot=ON"
+    login_user: root
+    login_password: "{{ mysql_root_password }}"
+
+- name: Persist group_replication_start_on_boot in config file
+  lineinfile:
+    path: /etc/my.cnf.d/cloudstack.cnf
+    regexp: 'group_replication_start_on_boot'
+    line: '      group_replication_start_on_boot = ON'

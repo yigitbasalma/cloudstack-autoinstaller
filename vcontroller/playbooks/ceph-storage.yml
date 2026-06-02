@@ -1,0 +1,7 @@
+---
+- name: Deploy Ceph Storage Cluster
+  hosts: localhost
+  become: yes
+
+  roles:
+    - cloudstack-ceph

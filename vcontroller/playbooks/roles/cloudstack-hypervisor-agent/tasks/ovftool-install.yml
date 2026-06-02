@@ -1,0 +1,53 @@
+---
+- name: Check if OVFTool is already installed
+  stat:
+    path: /usr/local/bin/ovftool
+  register: ovftool_check
+
+- name: Check if OVFTool zip exists in files directory
+  stat:
+    path: "{{ role_path }}/files/{{ ovftool_filename }}"
+  delegate_to: localhost
+  become: false
+  register: ovftool_file_check
+  when: 
+    - not ovftool_check.stat.exists
+    - ovftool_install | bool
+
+- name: Copy OVFTool to remote host
+  copy:
+    src: "{{ ovftool_filename }}"
+    dest: /tmp/ovftool.zip
+  when: 
+    - not ovftool_check.stat.exists
+    - ovftool_install | bool
+    - ovftool_file_check.stat.exists
+
+- name: Extract OVFTool
+  unarchive:
+    src: /tmp/ovftool.zip
+    dest: /usr/local
+    remote_src: yes
+  when: 
+    - not ovftool_check.stat.exists
+    - ovftool_install | bool
+    - ovftool_file_check.stat.exists
+
+- name: Create symlink for OVFTool
+  file:
+    src: /usr/local/ovftool/ovftool
+    dest: /usr/local/bin/ovftool
+    state: link
+  when: 
+    - not ovftool_check.stat.exists
+    - ovftool_install | bool
+    - ovftool_file_check.stat.exists
+
+- name: Clean up OVFTool zip
+  file:
+    path: /tmp/ovftool.zip
+    state: absent
+  when: 
+    - not ovftool_check.stat.exists
+    - ovftool_install | bool
+    - ovftool_file_check.stat.exists

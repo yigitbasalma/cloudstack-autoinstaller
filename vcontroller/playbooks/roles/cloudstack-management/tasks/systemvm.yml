@@ -1,0 +1,32 @@
+---
+- name: Check if SystemVM template is already installed
+  stat:
+    path: /mnt/secondary/template/tmpl/1/3
+  register: systemvm_check
+
+- name: Install SystemVM template to secondary storage
+  command: >
+    /usr/share/cloudstack-common/scripts/storage/secondary/cloud-install-sys-tmplt
+    -m /mnt/secondary
+    -f /usr/share/cloudstack-management/templates/systemvm/{{ systemvm_template_name }}
+    -h kvm
+    -o {{ mysql_host }}
+    -r cloud
+    -d {{ mysql_cloud_password }}
+  register: systemvm_install
+  when: not (systemvm_check.stat.exists and systemvm_check.stat.isdir)
+
+- name: Display SystemVM installation output
+  debug:
+    var: systemvm_install
+  when: systemvm_install is defined and systemvm_install.changed
+
+- name: Verify SystemVM template installation
+  stat:
+    path: /mnt/secondary/template/tmpl/1/3
+  register: systemvm_final_check
+
+- name: Display SystemVM installation status
+  debug:
+    msg: "SystemVM template installed successfully"
+  when: systemvm_final_check.stat.exists and systemvm_final_check.stat.isdir

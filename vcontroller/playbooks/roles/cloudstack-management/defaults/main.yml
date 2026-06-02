@@ -1,0 +1,10 @@
+---
+mysql_host: "localhost"
+mysql_root_password: ""
+mysql_cloud_password: ""
+storage_backend: "ceph"
+ceph_mon_ip: ""
+nfs_server_ip: ""
+nfs_primary_path: "/export/primary"
+nfs_secondary_path: "/export/secondary"
+nfs_system_reserved_path: "/export/system_reserved"

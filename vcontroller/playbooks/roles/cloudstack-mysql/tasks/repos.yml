@@ -1,0 +1,11 @@
+---
+- name: Disable all external repositories (keep local-packages.repo)
+  shell: |
+    mkdir -p /etc/yum.repos.d/backup
+    for repo in /etc/yum.repos.d/*.repo; do
+      if [[ "$(basename "$repo")" != "local-offline.repo" ]] && [[ "$(basename "$repo")" != "local-packages.repo" ]]; then
+        mv "$repo" /etc/yum.repos.d/backup/ 2>/dev/null || true
+      fi
+    done
+  args:
+    creates: /etc/yum.repos.d/backup

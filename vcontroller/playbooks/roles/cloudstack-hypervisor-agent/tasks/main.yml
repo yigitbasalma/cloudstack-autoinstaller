@@ -1,0 +1,30 @@
+---
+- name: Include pre-flight checks
+  include_tasks: preflight.yml
+
+- name: Create cloudstack host user
+  include_tasks: host-user.yml
+
+- name: Include package installation
+  include_tasks: packages.yml
+
+- name: Include nested virtualization
+  include_tasks: nested-virt.yml
+
+- name: Include libvirt configuration
+  include_tasks: libvirt.yml
+
+- name: Include agent configuration
+  include_tasks: agent.yml
+
+- name: Include firewall configuration
+  include_tasks: firewall.yml
+
+- name: Include network tuning
+  include_tasks: network-tuning.yml
+
+- name: Include OVF install
+  include_tasks: ovftool-install.yml
+
+- name: Include verification
+  include_tasks: verify.yml

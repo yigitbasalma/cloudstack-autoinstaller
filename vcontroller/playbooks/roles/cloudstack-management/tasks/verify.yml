@@ -1,0 +1,21 @@
+---
+- name: Display management server URL
+  debug:
+    msg:
+      - "=========================================="
+      - "CloudStack Management Server is ready!"
+      - "=========================================="
+      - ""
+      - "Web UI: http://{{ ansible_host }}:8080/client"
+      - "Default credentials: admin / password"
+      - ""
+      - "SystemVM template: {{ systemvm_template_name }}"
+      - "Secondary storage: /mnt/secondary {{ '(CephFS)' if storage_backend == 'ceph' else '(NFS)' if storage_backend == 'nfs' else '(local)' }}"
+      - ""
+      - "Storage Backend: {{ 'Ceph RBD + CephFS' if storage_backend == 'ceph' else 'NFS (' + nfs_server_ip + ')' if storage_backend == 'nfs' else 'Local Filesystem' }}"
+      - "{{ '  Primary Storage: RBD pool cloudstack-primary' if storage_backend == 'ceph' else '' }}"
+      - "{{ '  Secondary Storage: CephFS cloudstack-secondary' if storage_backend == 'ceph' else '' }}"
+      - "{{ '  Monitor: ' + ceph_mon_ip if storage_backend == 'ceph' else '' }}"
+      - "{{ 'NFS (' + nfs_server_ip + ')' if storage_backend == 'nfs' else '' }}"
+      - ""
+      - "=========================================="

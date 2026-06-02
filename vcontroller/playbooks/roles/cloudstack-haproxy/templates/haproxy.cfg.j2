@@ -1,0 +1,74 @@
+# CloudStack HAProxy Configuration
+# Managed by Ansible - Do not edit manually
+
+global
+    log         /dev/log local0
+    log         /dev/log local1 notice
+    chroot      /var/lib/haproxy
+    pidfile     /var/run/haproxy.pid
+    maxconn     4000
+    user        haproxy
+    group       haproxy
+    daemon
+    stats socket /var/lib/haproxy/stats
+
+defaults
+    mode                    tcp
+    log                     global
+    option                  tcplog
+    option                  dontlognull
+    retries                 3
+    timeout connect         5s
+    timeout client          60s
+    timeout server          60s
+
+# Management server frontend
+frontend management_front
+    mode http
+    bind *:{{ haproxy_mgmt_port }}
+    default_backend management_back
+
+# Management server backend
+backend management_back
+    mode http
+    balance roundrobin
+    option httpchk GET /client/api?command=listCapabilities
+    http-check expect status 401
+    cookie JSESSIONID prefix nocache
+{% for ip in ha_mgmt_ips %}
+    server mgmt-{{ loop.index }} {{ ip }}:{{ haproxy_mgmt_port }} cookie mgmt{{ loop.index }} check inter 5s rise 2 fall 3
+{% endfor %}
+
+# Agent communication frontend (hypervisor agent → management server)
+frontend agent_front
+    bind *:{{ haproxy_agent_port }}
+    default_backend agent_back
+
+# Agent communication backend
+backend agent_back
+    balance roundrobin
+    option tcp-check
+{% for ip in ha_mgmt_ips %}
+    server agent-{{ loop.index }} {{ ip }}:{{ haproxy_agent_port }} check inter 5s rise 2 fall 3
+{% endfor %}
+
+# MySQL frontend
+frontend mysql_front
+    bind *:{{ haproxy_mysql_port }}
+    default_backend mysql_back
+
+# MySQL backend
+backend mysql_back
+    balance roundrobin
+    option tcp-check
+{% for ip in ha_mysql_ips %}
+    server mysql-{{ loop.index }} {{ ip }}:{{ haproxy_mysql_port }} check inter 5s rise 2 fall 3
+{% endfor %}
+
+# Stats frontend (optional, for monitoring)
+frontend stats_front
+    mode http
+    bind *:{{ haproxy_stats_port }}
+    stats enable
+    stats uri /stats
+    stats refresh 10s

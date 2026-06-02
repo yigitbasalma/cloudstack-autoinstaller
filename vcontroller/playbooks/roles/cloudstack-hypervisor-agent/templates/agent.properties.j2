@@ -1,0 +1,40 @@
+# CloudStack Agent Configuration
+# Managed by Ansible - Do not edit manually
+
+# General
+guid={{ ansible_hostname | to_uuid }}
+
+# Host configuration
+host={{ mgmt_server_ip }}
+zone=1
+pod=1
+cluster=1
+
+# Hypervisor type
+hypervisor.type=kvm
+
+# Resource configuration
+resource=com.cloud.hypervisor.kvm.resource.LibvirtComputingResource
+
+# Network configuration
+private.network.device={{ mgmt_bridge_name }}
+public.network.device={{ mgmt_bridge_name }}
+guest.network.device={{ mgmt_bridge_name }}
+
+# Storage configuration
+local.storage.path={{ local_storage_path }}
+local.storage.uuid={{ ansible_hostname | to_uuid }}
+
+# Libvirt configuration
+libvirt.vif.driver=com.cloud.hypervisor.kvm.resource.BridgeVifDriver
+
+# VM conversion and migration
+vm.migrate.speed=-1
+vm.migrate.downtime=5000
+
+# Guest CPU configuration
+guest.cpu.mode=host-model
+guest.cpu.features=vmx
+
+# Logging
+log.level=INFO

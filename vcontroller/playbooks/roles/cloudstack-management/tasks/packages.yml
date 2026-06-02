@@ -1,0 +1,53 @@
+---
+- name: Disable all external repositories (keep local-packages.repo)
+  shell: |
+    mkdir -p /etc/yum.repos.d/backup
+    for repo in /etc/yum.repos.d/*.repo; do
+      if [[ "$(basename "$repo")" != "local-offline.repo" ]] && [[ "$(basename "$repo")" != "local-packages.repo" ]]; then
+        mv "$repo" /etc/yum.repos.d/backup/ 2>/dev/null || true
+      fi
+    done
+  args:
+    creates: /etc/yum.repos.d/backup
+
+- name: Find SystemVM template on host
+  find:
+    paths: /var/lib/vcontroller/systemvm
+    patterns: "systemvm-kvm-*.qcow2"
+  delegate_to: localhost
+  register: systemvm_files
+
+- name: Set SystemVM template path
+  set_fact:
+    systemvm_template_path: "{{ systemvm_files.files[0].path }}"
+    systemvm_template_name: "{{ systemvm_files.files[0].path | basename }}"
+  when: systemvm_files.matched > 0
+
+- name: Fail if SystemVM template not found
+  fail:
+    msg: "SystemVM template not found in /var/lib/vcontroller/systemvm/"
+  when: systemvm_files.matched == 0
+
+- name: Install CloudStack management packages (from local repo)
+  dnf:
+    name:
+      - cloudstack-management
+      - cloudstack-common
+    state: present
+    disable_gpg_check: true
+
+- name: Create SystemVM template directory
+  file:
+    path: /usr/share/cloudstack-management/templates/systemvm
+    state: directory
+    mode: '0755'
+    owner: root
+    group: root
+
+- name: Copy SystemVM template from host to management VM
+  copy:
+    src: "{{ systemvm_template_path }}"
+    dest: "/usr/share/cloudstack-management/templates/systemvm/{{ systemvm_template_name }}"
+    mode: '0644'
+    owner: root
+    group: root

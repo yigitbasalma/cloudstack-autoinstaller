@@ -1,0 +1,28 @@
+---
+- name: Populate /etc/hosts with cluster entries
+  include_tasks: hosts.yml
+
+- name: Include package installation
+  include_tasks: packages.yml
+
+- name: Include database setup
+  include_tasks: database.yml
+
+- name: Include management setup
+  include_tasks: setup.yml
+
+- name: Sync db.properties and key across management nodes (HA)
+  include_tasks: ha_sync.yml
+  when: ha_mode | default(false) | bool
+
+- name: Include secondary storage
+  include_tasks: storage.yml
+
+- name: Include SystemVM template
+  include_tasks: systemvm.yml
+
+- name: Generate admin API keys
+  include_tasks: api-keys.yml
+
+- name: Include verification
+  include_tasks: verify.yml

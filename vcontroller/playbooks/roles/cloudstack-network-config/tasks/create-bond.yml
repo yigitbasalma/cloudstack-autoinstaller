@@ -1,0 +1,167 @@
+---
+# Create bond interface
+# Variables:
+#   bond_name: Name of bond (e.g., bond-mgmt, bond-storage)
+#   bond_interfaces: List of interfaces to bond
+#   bond_mode: Bond mode (default: active-backup)
+#   bond_miimon: MII monitoring interval (default: 100)
+#   bond_with_ip: Whether to assign IP to bond (default: false)
+#   bond_ip: IP address (if bond_with_ip is true)
+#   bond_prefix: Network prefix (if bond_with_ip is true)
+#   bond_gateway: Gateway (if bond_with_ip is true)
+#   bond_dns: DNS servers (if bond_with_ip is true)
+
+# Cleanup existing connections
+- name: "Delete existing {{ bond_name }} connection"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: absent
+  failed_when: false
+
+- name: "Delete existing {{ bond_name }}-slave-{{ idx }} connection"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}-slave-{{ idx }}"
+    state: absent
+  loop: "{{ bond_interfaces }}"
+  loop_control:
+    index_var: idx
+  failed_when: false
+
+- name: "Delete ALL connections on {{ item }}"
+  shell: |
+    for conn in $(nmcli -t -f NAME,DEVICE connection show | grep ":{{ item }}$" | cut -d: -f1); do
+      nmcli connection delete "$conn" 2>/dev/null || true
+    done
+  loop: "{{ bond_interfaces }}"
+  failed_when: false
+
+- name: "Bring down {{ item }}"
+  command: ip link set {{ item }} down
+  loop: "{{ bond_interfaces }}"
+  failed_when: false
+
+- name: "Wait after cleanup"
+  pause:
+    seconds: 3
+
+- name: "Bring up {{ item }}"
+  command: ip link set {{ item }} up
+  loop: "{{ bond_interfaces }}"
+
+- name: "Wait for interfaces to be ready"
+  pause:
+    seconds: 2
+
+# Create bond
+- name: "Create {{ bond_name }} bond"
+  community.general.nmcli:
+    type: bond
+    conn_name: "{{ bond_name }}"
+    ifname: "{{ bond_name }}"
+    mode: "{{ bond_mode | default('active-backup') }}"
+    miimon: "{{ bond_miimon | default(100) }}"
+    ip4: "{{ bond_ip + '/' + (bond_prefix | string) if bond_with_ip | default(false) else omit }}"
+    gw4: "{{ bond_gateway if bond_with_ip | default(false) else omit }}"
+    dns4: "{{ bond_dns if bond_with_ip | default(false) else omit }}"
+    method4: "{{ 'manual' if bond_with_ip | default(false) else 'disabled' }}"
+    method6: disabled
+    autoconnect: yes
+    state: present
+
+- name: "Wait after bond creation"
+  pause:
+    seconds: 2
+
+# Create slaves
+- name: "Create {{ bond_name }}-slave-{{ idx }} for {{ item }}"
+  community.general.nmcli:
+    type: ethernet
+    conn_name: "{{ bond_name }}-slave-{{ idx }}"
+    ifname: "{{ item }}"
+    master: "{{ bond_name }}"
+    slave_type: bond
+    autoconnect: yes
+    state: present
+  loop: "{{ bond_interfaces }}"
+  loop_control:
+    index_var: idx
+
+- name: "Wait after slave creation"
+  pause:
+    seconds: 2
+
+# Bring up bond
+- name: "Bring up {{ bond_name }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: up
+  failed_when: false
+
+- name: "Wait for bond to initialize"
+  pause:
+    seconds: 3
+
+# Explicitly activate slaves
+- name: "Bring up {{ item }} interface"
+  command: ip link set {{ item }} up
+  loop: "{{ bond_interfaces }}"
+
+- name: "Wait before activating slaves"
+  pause:
+    seconds: 1
+
+- name: "Activate {{ bond_name }}-slave-{{ idx }}"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}-slave-{{ idx }}"
+    state: up
+  loop: "{{ bond_interfaces }}"
+  loop_control:
+    index_var: idx
+  failed_when: false
+
+- name: "Wait for slaves to connect"
+  pause:
+    seconds: 5
+
+# Reload bond
+- name: "Bring down {{ bond_name }} for reload"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: down
+  failed_when: false
+
+- name: "Wait before reload"
+  pause:
+    seconds: 2
+
+- name: "Bring up {{ bond_name }} again"
+  community.general.nmcli:
+    conn_name: "{{ bond_name }}"
+    state: up
+  failed_when: false
+
+- name: "Final stabilization wait"
+  pause:
+    seconds: 5
+
+# Verify
+- name: "Verify {{ bond_name }} exists"
+  command: ip link show {{ bond_name }}
+  register: bond_check
+  changed_when: false
+  failed_when: bond_check.rc != 0
+
+- name: "Check bond slave status"
+  command: cat /proc/net/bonding/{{ bond_name }}
+  register: bond_status
+  changed_when: false
+  failed_when: false
+
+- name: "Display bond slave status"
+  debug:
+    msg: "{{ bond_status.stdout_lines }}"
+  when: bond_status.rc == 0
+
+- name: "Display {{ bond_name }} status"
+  debug:
+    msg: "✓ Bond {{ bond_name }} created"

@@ -1,0 +1,37 @@
+---
+- name: Disable all external repositories (keep local-packages.repo)
+  shell: |
+    mkdir -p /etc/yum.repos.d/backup
+    for repo in /etc/yum.repos.d/*.repo; do
+      if [[ "$(basename "$repo")" != "local-offline.repo" ]] && [[ "$(basename "$repo")" != "local-packages.repo" ]]; then
+        mv "$repo" /etc/yum.repos.d/backup/ 2>/dev/null || true
+      fi
+    done
+  args:
+    creates: /etc/yum.repos.d/backup
+
+- name: Install KVM and virtualization packages
+  dnf:
+    name:
+      - qemu-kvm
+      - libvirt
+      - libvirt-daemon-config-network
+      - libvirt-daemon-kvm
+      - virt-install
+      - virt-top
+      - virt-viewer
+      - bridge-utils
+      - cloudstack-agent
+      - edk2-ovmf
+      - virt-v2v
+      - libnsl
+      - libnsl2
+      - cifs-utils
+      - nfs-utils
+      - rsync
+      - sysstat
+      - perl
+      - rng-tools
+      - xorriso
+    state: present
+    disable_gpg_check: true

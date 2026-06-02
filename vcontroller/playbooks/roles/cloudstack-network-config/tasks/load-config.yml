@@ -1,0 +1,139 @@
+---
+# Load configuration from /etc/cloudstack/config.yaml
+
+- name: Check if config file exists
+  stat:
+    path: "{{ config_file }}"
+  register: config_stat
+
+- name: Fail if config file doesn't exist
+  fail:
+    msg: "Configuration file {{ config_file }} not found"
+  when: not config_stat.stat.exists
+
+- name: Load CloudStack configuration
+  slurp:
+    src: "{{ config_file }}"
+  register: config_content
+
+- name: Parse configuration
+  set_fact:
+    cloudstack_config: "{{ config_content.content | b64decode | from_yaml }}"
+
+- name: Extract network configuration
+  set_fact:
+    # Management network
+    host_ip: "{{ cloudstack_config.host_ip }}"
+    host_prefix: "{{ cloudstack_config.host_prefix }}"
+    host_gw: "{{ cloudstack_config.host_gw }}"
+    mgmt_interfaces: "{{ cloudstack_config.mgmt_interfaces }}"
+    mgmt_bond: "{{ cloudstack_config.mgmt_bond | default(false) }}"
+    
+    # DNS
+    primary_dns: "{{ cloudstack_config.primary_dns | default('8.8.8.8') }}"
+    secondary_dns: "{{ cloudstack_config.secondary_dns | default('') }}"
+    
+    # Storage network (Ceph)
+    storage_separate: "{{ cloudstack_config.storage_separate | default(false) }}"
+    storage_ip: "{{ cloudstack_config.storage_ip | default('') }}"
+    storage_prefix: "{{ cloudstack_config.storage_prefix | default('') }}"
+    storage_gw: "{{ cloudstack_config.storage_gw | default('') }}"
+    storage_interfaces: "{{ cloudstack_config.storage_interfaces | default([]) }}"
+    storage_bond: "{{ cloudstack_config.storage_bond | default(false) }}"
+    
+    # Public network
+    public_separate: "{{ cloudstack_config.public_separate | default(false) }}"
+    public_ip: "{{ cloudstack_config.public_ip | default('') }}"
+    public_prefix: "{{ cloudstack_config.public_prefix | default('') }}"
+    public_gw: "{{ cloudstack_config.public_gw | default('') }}"
+    public_interfaces: "{{ cloudstack_config.public_interfaces | default([]) }}"
+    public_bond: "{{ cloudstack_config.public_bond | default(false) }}"
+    
+    # Guest network
+    guest_separate: "{{ cloudstack_config.guest_separate | default(false) }}"
+    guest_ip: "{{ cloudstack_config.guest_ip | default('') }}"
+    guest_prefix: "{{ cloudstack_config.guest_prefix | default('') }}"
+    guest_gw: "{{ cloudstack_config.guest_gw | default('') }}"
+    guest_interfaces: "{{ cloudstack_config.guest_interfaces | default([]) }}"
+    guest_bond: "{{ cloudstack_config.guest_bond | default(false) }}"
+    
+    # Other
+    cluster_name: "{{ cloudstack_config.cluster_name | default('cloudstack') }}"
+    role: "{{ cloudstack_config.role | default('management') }}"
+    domain: "{{ cloudstack_config.domain | default('cloud.local') }}"
+    custom_hostname: "{{ cloudstack_config.hostname | default('') }}"
+    vm_hostnames: "{{ cloudstack_config.vm_hostnames | default({}) }}"
+
+- name: Build DNS server list
+  set_fact:
+    dns_list: "{{ [primary_dns] + ([secondary_dns] if secondary_dns else []) }}"
+
+- name: Build VM hosts entries for /etc/hosts
+  set_fact:
+    vm_hosts_entries: >-
+      {{
+        (cloudstack_config.ha_mgmt_ips | default([]) | zip_longest(range(1, 4), fillvalue='') | map('first') | list | zip(range(1, 4)) | map('join_host_entry', 'management', vm_hostnames, domain))
+        if cloudstack_config.ha_mode | default(false)
+        else []
+      }}
+  failed_when: false
+  ignore_errors: true
+
+- name: Build VM hosts entries (simple approach)
+  set_fact:
+    vm_hosts_entries: "{{ _vm_hosts | default([]) }}"
+  vars:
+    _domain: "{{ cloudstack_config.domain | default('cloud.local') }}"
+    _vm_hostnames: "{{ cloudstack_config.vm_hostnames | default({}) }}"
+    _ha_mode: "{{ cloudstack_config.ha_mode | default(false) }}"
+    _mgmt_ip: "{{ cloudstack_config.mgmt_ip | default('') }}"
+    _mysql_ip: "{{ cloudstack_config.mysql_ip | default('') }}"
+    _ha_mgmt_ips: "{{ cloudstack_config.ha_mgmt_ips | default([]) }}"
+    _ha_mysql_ips: "{{ cloudstack_config.ha_mysql_ips | default([]) }}"
+    _ha_haproxy_ips: "{{ cloudstack_config.ha_haproxy_ips | default([]) }}"
+    _ha_vip: "{{ cloudstack_config.ha_vip | default('') }}"
+    _vm_hosts: >-
+      {%- set entries = [] -%}
+      {%- if _ha_mode | bool -%}
+        {%- for ip in _ha_mgmt_ips -%}
+          {%- set vm = 'cloudstack-management-' ~ loop.index -%}
+          {%- set hn = _vm_hostnames.get(vm, vm) if _vm_hostnames else vm -%}
+          {%- set _ = entries.append(ip ~ '\t' ~ hn ~ '.' ~ _domain ~ '\t' ~ hn) -%}
+        {%- endfor -%}
+        {%- for ip in _ha_mysql_ips -%}
+          {%- set vm = 'cloudstack-mysql-' ~ loop.index -%}
+          {%- set hn = _vm_hostnames.get(vm, vm) if _vm_hostnames else vm -%}
+          {%- set _ = entries.append(ip ~ '\t' ~ hn ~ '.' ~ _domain ~ '\t' ~ hn) -%}
+        {%- endfor -%}
+        {%- for ip in _ha_haproxy_ips -%}
+          {%- set vm = 'cloudstack-haproxy-' ~ loop.index -%}
+          {%- set hn = _vm_hostnames.get(vm, vm) if _vm_hostnames else vm -%}
+          {%- set _ = entries.append(ip ~ '\t' ~ hn ~ '.' ~ _domain ~ '\t' ~ hn) -%}
+        {%- endfor -%}
+        {%- if _ha_vip -%}
+          {%- set _ = entries.append(_ha_vip ~ '\tvip.' ~ _domain ~ '\tvip') -%}
+        {%- endif -%}
+      {%- else -%}
+        {%- if _mgmt_ip -%}
+          {%- set vm = 'cloudstack-management-1' -%}
+          {%- set hn = _vm_hostnames.get(vm, vm) if _vm_hostnames else vm -%}
+          {%- set _ = entries.append(_mgmt_ip ~ '\t' ~ hn ~ '.' ~ _domain ~ '\t' ~ hn) -%}
+        {%- endif -%}
+        {%- if _mysql_ip -%}
+          {%- set vm = 'cloudstack-mysql-1' -%}
+          {%- set hn = _vm_hostnames.get(vm, vm) if _vm_hostnames else vm -%}
+          {%- set _ = entries.append(_mysql_ip ~ '\t' ~ hn ~ '.' ~ _domain ~ '\t' ~ hn) -%}
+        {%- endif -%}
+      {%- endif -%}
+      {{ entries }}
+
+- name: Display loaded configuration
+  debug:
+    msg:
+      - "Host IP: {{ host_ip }}/{{ host_prefix }}"
+      - "Gateway: {{ host_gw }}"
+      - "Management interfaces: {{ mgmt_interfaces }}"
+      - "Bonded: {{ mgmt_bond }}"
+      - "DNS: {{ dns_list | join(', ') }}"
+      - "Storage separate: {{ storage_separate }}"
+      - "Storage backend: Ceph"

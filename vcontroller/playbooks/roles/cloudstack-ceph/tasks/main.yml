@@ -1,0 +1,33 @@
+---
+- name: Include pre-flight checks
+  include_tasks: preflight.yml
+
+- name: Include package installation
+  include_tasks: packages.yml
+
+- name: Include Ceph bootstrap
+  include_tasks: bootstrap.yml
+  when: not ceph_conf.stat.exists
+
+- name: Include OSD setup
+  include_tasks: osd.yml
+  when: ceph_osd_disks | length > 0
+
+- name: Include pool setup
+  include_tasks: pools.yml
+  when: ceph_osd_disks | length > 0
+
+- name: Include CephFS setup
+  include_tasks: cephfs.yml
+  when: ceph_osd_disks | length > 0
+
+- name: Include NFS gateway for CephFS
+  include_tasks: nfs-gateway.yml
+  when: ceph_osd_disks | length > 0
+
+- name: Include client keyring setup
+  include_tasks: client.yml
+  when: ceph_osd_disks | length > 0
+
+- name: Include verification
+  include_tasks: verify.yml

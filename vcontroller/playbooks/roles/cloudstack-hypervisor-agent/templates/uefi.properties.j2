@@ -1,0 +1,14 @@
+# UEFI Configuration for CloudStack Agent
+# Managed by Ansible - Do not edit manually
+
+# UEFI Secure Boot NVRAM template
+guest.nvram.template.secure=/usr/share/OVMF/OVMF_CODE.secboot.fd
+
+# UEFI Legacy NVRAM template
+guest.nvram.template.legacy=/usr/share/OVMF/OVMF_VARS.fd
+
+# UEFI Legacy loader
+guest.loader.legacy=/usr/share/OVMF/OVMF_CODE.secboot.fd
+
+# NVRAM storage path
+guest.nvram.path=/var/lib/libvirt/qemu/nvram/

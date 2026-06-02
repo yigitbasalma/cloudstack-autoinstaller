@@ -1,0 +1,17 @@
+---
+- name: Configure MySQL Database Server
+  hosts: database
+  become: yes
+  serial: "{{ '1' if ha_mode | default(false) | bool else omit }}"
+  vars:
+    # Derive server_id from inventory index (1-based)
+    mysql_server_id: "{{ groups['database'].index(inventory_hostname) + 1 }}"
+    # First node bootstraps the group
+    mysql_gr_bootstrap: "{{ groups['database'].index(inventory_hostname) == 0 }}"
+    mysql_gr_local_address: "{{ ansible_host }}:33061"
+
+  collections:
+    - community.mysql
+
+  roles:
+    - cloudstack-mysql

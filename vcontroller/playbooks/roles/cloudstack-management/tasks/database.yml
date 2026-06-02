@@ -1,0 +1,44 @@
+---
+- name: Check if CloudStack databases already exist
+  shell: |
+    mysql -h {{ mysql_host }} -u root -p{{ mysql_root_password }} -e "SHOW DATABASES LIKE 'cloud';" | grep -q cloud
+  register: db_exists
+  failed_when: false
+  changed_when: false
+
+- name: Configure CloudStack database
+  command: >
+    cloudstack-setup-databases cloud:{{ mysql_cloud_password }}@{{ mysql_host }}
+    --deploy-as=root:{{ mysql_root_password }} -i {{ ansible_host }}
+  register: db_setup
+  when: db_exists.rc != 0
+
+- name: Display database setup output
+  debug:
+    var: db_setup.stdout_lines
+  when: db_setup is defined and db_setup.changed
+
+- name: Display database skip message
+  debug:
+    msg: "CloudStack databases already exist, skipping database setup"
+  when: db_exists.rc == 0
+
+# Always ensure db.properties points to the correct MySQL host.
+# During standalone→HA upgrade the host changes from a direct MySQL
+# IP to the VIP.  Without this, an already-configured management
+# server keeps connecting to the old IP.
+- name: Update MySQL host in db.properties
+  lineinfile:
+    path: /etc/cloudstack/management/db.properties
+    regexp: '^db\.cloud\.host='
+    line: "db.cloud.host={{ mysql_host }}"
+  when: db_exists.rc == 0
+  notify: restart cloudstack-management
+
+- name: Update MySQL usage host in db.properties
+  lineinfile:
+    path: /etc/cloudstack/management/db.properties
+    regexp: '^db\.usage\.host='
+    line: "db.usage.host={{ mysql_host }}"
+  when: db_exists.rc == 0
+  notify: restart cloudstack-management

@@ -1,0 +1,7 @@
+---
+- name: Configure HAProxy and Keepalived for HA
+  hosts: haproxy
+  become: yes
+
+  roles:
+    - cloudstack-haproxy

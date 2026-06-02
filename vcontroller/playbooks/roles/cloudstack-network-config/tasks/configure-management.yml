@@ -1,0 +1,43 @@
+---
+# Configure management network
+
+- name: Management network configuration
+  debug:
+    msg: "Configuring management network: {{ 'bonded' if mgmt_bond else 'single interface' }}"
+
+- name: Configure bonded management network
+  block:
+    - name: Create management bond with bridge
+      include_tasks: create-bond-with-bridge.yml
+      vars:
+        bond_name: "{{ mgmt_bond_name }}"
+        bond_interfaces: "{{ mgmt_interfaces }}"
+        bridge_name: "{{ mgmt_bridge_name }}"
+        bridge_ip: "{{ host_ip }}"
+        bridge_prefix: "{{ host_prefix }}"
+        bridge_gateway: "{{ host_gw }}"
+        bridge_dns: "{{ dns_list }}"
+  when: mgmt_bond | bool
+
+- name: Configure single interface management network
+  block:
+    - name: Create management bridge on interface
+      include_tasks: create-bridge.yml
+      vars:
+        bridge_name: "{{ mgmt_bridge_name }}"
+        bridge_interface: "{{ mgmt_interfaces[0] }}"
+        bridge_ip: "{{ host_ip }}"
+        bridge_prefix: "{{ host_prefix }}"
+        bridge_gateway: "{{ host_gw }}"
+        bridge_dns: "{{ dns_list }}"
+  when: not (mgmt_bond | bool)
+
+- name: Verify management bridge is up
+  command: "ip link show {{ mgmt_bridge_name }}"
+  register: br_mgmt_check
+  failed_when: br_mgmt_check.rc != 0
+  changed_when: false
+
+- name: Display management bridge status
+  debug:
+    msg: "✓ Bridge {{ mgmt_bridge_name }} is UP"

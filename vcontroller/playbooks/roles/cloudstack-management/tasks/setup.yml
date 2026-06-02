@@ -1,0 +1,96 @@
+---
+- name: Check if CloudStack management is already configured
+  stat:
+    path: /etc/cloudstack/management/key
+  register: mgmt_configured
+
+- name: Setup CloudStack management server
+  command: cloudstack-setup-management
+  register: mgmt_setup
+  when: not mgmt_configured.stat.exists
+
+- name: Display management setup output
+  debug:
+    var: mgmt_setup.stdout_lines
+  when: mgmt_setup is defined and mgmt_setup.changed
+
+- name: Display management skip message
+  debug:
+    msg: "CloudStack management already configured, skipping setup"
+  when: mgmt_configured.stat.exists
+
+# Disable SSL for agent communication (avoids certificate issues)
+- name: Disable SSL for agent communication
+  lineinfile:
+    path: /etc/cloudstack/management/server.properties
+    regexp: "^{{ item.key }}="
+    line: "{{ item.key }}={{ item.value }}"
+    create: no
+  loop:
+    - { key: "ssl.enabled", value: "false" }
+    - { key: "ssl.keystore", value: "" }
+  failed_when: false
+  notify: restart cloudstack-management
+
+- name: Create CloudStack extensions directory
+  file:
+    path: /usr/share/cloudstack-management/extensions
+    state: directory
+    mode: '0755'
+    owner: cloud
+    group: cloud
+    recurse: true
+
+- name: Create CloudStack lib directory
+  file:
+    path: /var/lib/cloudstack
+    state: directory
+    mode: '0755'
+    owner: cloud
+    group: cloud
+
+- name: Create systemd override directory for cloudstack-management
+  file:
+    path: /etc/systemd/system/cloudstack-management.service.d
+    state: directory
+    mode: '0755'
+
+- name: Add MySQL dependency check before cloudstack-management starts
+  copy:
+    dest: /etc/systemd/system/cloudstack-management.service.d/wait-for-mysql.conf
+    mode: '0644'
+    content: |
+      [Service]
+      ExecStartPre=/bin/bash -c 'for i in $(seq 1 60); do mysqladmin ping -h {{ mysql_host }} --silent 2>/dev/null && exit 0; echo "Waiting for MySQL at {{ mysql_host }} ($i/60)..."; sleep 5; done; echo "MySQL not available after 5 minutes"; exit 1'
+  notify:
+    - reload systemd
+    - restart cloudstack-management
+
+- name: Add auto-restart policy for cloudstack-management
+  copy:
+    dest: /etc/systemd/system/cloudstack-management.service.d/restart.conf
+    mode: '0644'
+    content: |
+      [Service]
+      Restart=on-failure
+      RestartSec=30
+      StartLimitIntervalSec=600
+      StartLimitBurst=5
+  notify:
+    - reload systemd
+
+- name: Reload systemd daemon
+  systemd:
+    daemon_reload: yes
+
+- name: Start CloudStack management service
+  systemd:
+    name: cloudstack-management
+    state: restarted
+    enabled: yes
+
+- name: Wait for management server to be ready
+  wait_for:
+    port: 8080
+    delay: 60
+    timeout: 1200

@@ -1,0 +1,46 @@
+---
+- name: Create CephFS metadata pool
+  command: ceph osd pool create cephfs_metadata 32
+  register: meta_pool
+  failed_when: meta_pool.rc != 0 and 'already exists' not in meta_pool.stderr
+
+- name: Configure metadata pool size
+  command: "ceph osd pool set cephfs_metadata size 2 min_size 1"
+  failed_when: false
+
+- name: Create CephFS data pool
+  command: ceph osd pool create cephfs_data 128
+  register: data_pool
+  failed_when: data_pool.rc != 0 and 'already exists' not in data_pool.stderr
+
+- name: Configure data pool size
+  command: "ceph osd pool set cephfs_data size 2 min_size 1"
+  failed_when: false
+
+- name: Create CephFS filesystem
+  command: "ceph fs new cloudstack-secondary cephfs_metadata cephfs_data"
+  register: fs_create
+  failed_when: fs_create.rc != 0 and 'already exists' not in fs_create.stderr
+
+- name: Deploy MDS daemon for CephFS
+  command: "ceph orch apply mds cloudstack-secondary --placement=\"1 {{ ansible_hostname }}\""
+  failed_when: false
+
+- name: Wait for MDS to be deployed
+  pause:
+    seconds: 30
+
+- name: Check MDS status
+  command: "ceph fs status cloudstack-secondary"
+  register: fs_status
+  changed_when: false
+  failed_when: false
+
+- name: Display CephFS status
+  debug:
+    var: fs_status.stdout_lines
+  when: fs_status.rc == 0
+
+- name: Enable CephFS
+  command: "ceph fs set cloudstack-secondary max_mds 1"
+  failed_when: false

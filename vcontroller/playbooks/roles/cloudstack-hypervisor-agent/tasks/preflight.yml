@@ -1,0 +1,33 @@
+---
+- name: Verify required bridges exist
+  command: "ip link show {{ item }}"
+  loop:
+    - "{{ mgmt_bridge_name }}"
+  register: bridge_check
+  failed_when: false
+  changed_when: false
+
+- name: Check if storage bridge required
+  command: "ip link show {{ storage_bridge_name }}"
+  register: storage_bridge_check
+  failed_when: false
+  changed_when: false
+  when: storage_separate | bool
+
+- name: Fail if management bridge missing
+  fail:
+    msg: "Required bridge {{ mgmt_bridge_name }} not found. Ensure network configuration ran successfully."
+  when: bridge_check.results[0].rc != 0
+
+- name: Fail if storage bridge missing (when required)
+  fail:
+    msg: "Storage network is separate but {{ storage_bridge_name }} bridge not found."
+  when:
+    - storage_separate | bool
+    - storage_bridge_check.rc != 0
+
+- name: Display bridge configuration
+  debug:
+    msg:
+      - "Management bridge: {{ mgmt_bridge_name }} (verified)"
+      - "Storage bridge: {{ storage_bridge_name + ' (verified)' if storage_separate else 'Not configured (using ' + mgmt_bridge_name + ')' }}"

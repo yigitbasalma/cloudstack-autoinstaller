@@ -1,0 +1,30 @@
+---
+- name: Create cloudstack user on host
+  user:
+    name: cloudstack
+    comment: "CloudStack Management User"
+    groups: wheel,libvirt
+    append: yes
+    shell: /bin/bash
+    create_home: yes
+    state: present
+
+- name: Set cloudstack user password
+  user:
+    name: cloudstack
+    password: "{{ cloudstack_host_password | password_hash('sha512') }}"
+  when: cloudstack_host_password is defined and cloudstack_host_password | length > 0
+
+- name: Allow cloudstack user passwordless sudo
+  copy:
+    dest: /etc/sudoers.d/cloudstack
+    content: "cloudstack ALL=(ALL) NOPASSWD:ALL"
+    mode: '0440'
+    validate: 'visudo -cf %s'
+
+- name: Set up SSH authorized key for cloudstack user
+  authorized_key:
+    user: cloudstack
+    key: "{{ cloudstack_ssh_public_key }}"
+    state: present
+  when: cloudstack_ssh_public_key is defined and cloudstack_ssh_public_key | length > 0

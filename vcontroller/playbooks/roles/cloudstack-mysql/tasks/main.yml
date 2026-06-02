@@ -1,0 +1,22 @@
+---
+- name: Populate /etc/hosts with cluster entries
+  include_tasks: hosts.yml
+
+- name: Include repository setup
+  include_tasks: repos.yml
+
+- name: Include package installation
+  include_tasks: packages.yml
+
+- name: Include MySQL configuration
+  include_tasks: configure.yml
+
+- name: Include user setup
+  include_tasks: users.yml
+
+- name: Flush handlers to restart MySQL with new config before replication
+  meta: flush_handlers
+
+- name: Include Group Replication setup
+  include_tasks: replication.yml
+  when: ha_mode | bool

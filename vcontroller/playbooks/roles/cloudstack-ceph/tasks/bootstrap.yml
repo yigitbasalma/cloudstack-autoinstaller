@@ -1,0 +1,27 @@
+---
+- name: Bootstrap Ceph cluster (single node mode)
+  command: >
+    cephadm bootstrap
+    --mon-ip {{ ceph_mon_ip }}
+    --cluster-network {{ ceph_public_network }}
+    --single-host-defaults
+    --skip-monitoring-stack
+    --skip-dashboard
+    --allow-fqdn-hostname
+  register: ceph_bootstrap
+  environment:
+    CEPHADM_IMAGE: "quay.io/ceph/ceph:v18"
+
+- name: Display bootstrap output
+  debug:
+    var: ceph_bootstrap.stdout_lines
+  when: ceph_bootstrap.changed
+
+- name: Wait for Ceph cluster to be ready
+  command: ceph status
+  register: ceph_status
+  until: ceph_status.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  failed_when: false

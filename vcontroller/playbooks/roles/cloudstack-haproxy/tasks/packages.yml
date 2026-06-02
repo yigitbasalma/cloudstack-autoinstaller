@@ -1,0 +1,10 @@
+---
+- name: Install HAProxy
+  dnf:
+    name: haproxy
+    state: present
+
+- name: Install keepalived
+  dnf:
+    name: keepalived
+    state: present
